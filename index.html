@@ -339,7 +339,7 @@ html .chip.roll svg{animation:rollspin .14s ease-out;width:34px;height:34px}
 .rollbox[hidden]{display:none}
 .rollbox svg{width:62%;height:62%}
 .rollbox.tick svg{animation:rollspin .14s ease-out}
-.rollbox b{position:absolute;top:100%;margin-top:6px;white-space:nowrap;font-family:var(--font-display);font-weight:400;font-size:17px;color:var(--ink);
+.rollbox b{position:absolute;bottom:100%;margin-bottom:6px;white-space:nowrap;font-family:var(--font-display);font-weight:400;font-size:17px;color:var(--ink);
   text-shadow:0 2px 0 var(--deep),0 0 10px rgba(0,0,0,.6)}
 .rollbox.pick{animation:rbpick .7s ease-out forwards}
 @keyframes rbfloat{0%,100%{translate:0 0}50%{translate:0 -5px}}
@@ -414,6 +414,9 @@ html.touch .endkeys span{border:1px solid rgba(255,255,255,.2);border-radius:999
 html.touch .gauge{bottom:calc(32px + var(--tb) + env(safe-area-inset-bottom,0px))}
 html.touch[data-pads="2"] .gauge{left:50%;right:auto;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));width:var(--tb)}
 /* deitado o carro fica embaixo, no meio: o velocímetro encosta no botão da esquerda pra não cobrir o carro */
+/* Dupla com o celular deitado (tela baixa): o velocímetro subia até os botões de pausa e som; fica embaixo, entre os botões da esquerda e o carro */
+@media (orientation:landscape) and (max-height:560px){html.touch[data-pads="4"] .gauge{right:auto;left:calc(max(16px, env(safe-area-inset-left,0px)) + var(--tb)*2 + 26px);bottom:calc(16px + env(safe-area-inset-bottom,0px));
+  width:max(56px,min(var(--tb),calc(50vw - var(--tb)*2 - 52px - min(13vw,22vh))))}}
 @media (orientation:landscape){html.touch[data-pads="2"] .gauge{left:calc(max(16px, env(safe-area-inset-left,0px)) + var(--tb) + 14px);transform:none}}
 /* tablet: botões juntos à direita, então o velocímetro volta pro canto de baixo à esquerda */
 @media (min-width:600px) and (min-height:600px){html.touch[data-pads="2"] .gauge{left:max(16px, env(safe-area-inset-left,0px));transform:none}}
@@ -1367,7 +1370,16 @@ function tbPx(){
   if(W<560&&H>=W)return four?Math.min(104,(W-80)/4):limit(vm*0.28,84,124);
   return four?limit(vm*0.27,88,150):limit(vm*0.30,96,160);
 }
-function carW(){return portraitTouch()?Math.min(W*0.3,300):Math.min(W*0.26,H*0.44,380);}
+function carW(){const b=portraitTouch()?Math.min(W*0.3,300):Math.min(W*0.26,H*0.44,380);return Math.max(110,Math.min(b,2*(padFree()-12)));}
+// espaço livre dos lados do meio até o botão de toque mais perto que fica na altura do carro (tablet deitado): o carro nunca encosta nos botões
+let padFreeK='',padFreeV=1e9;
+function padFree(){
+  const k=W+'|'+H+'|'+mode+'|'+isTouch+'|'+(save.side||'')+'|'+touchEl.hidden+'|'+document.documentElement.dataset.pads;if(k===padFreeK)return padFreeV;padFreeK=k;padFreeV=1e9;let seen=0;
+  if(isTouch&&!touchEl.hidden){const by=carBY();for(const b of touchEl.querySelectorAll('.pad button')){if(!b.offsetWidth)continue;seen++;const r=b.getBoundingClientRect();if(r.top>=by)continue;
+    padFreeV=Math.min(padFreeV,r.left>W/2?r.left-W/2:r.right<W/2?W/2-r.right:0);}}
+  if(isTouch&&!touchEl.hidden&&!seen)padFreeK=''; // botões ainda sem layout: mede de novo no próximo quadro
+  return padFreeV;
+}
 function carBY(){
   if(portraitTouch()){const tb=tbPx();return H-tb-40;}
   return H-Math.max(H*0.05,20);
@@ -1614,7 +1626,7 @@ function cheer(msg,force,lvl,warn,sz){
   // recomeça a animação do zero mesmo se a mensagem anterior ainda estiver na tela
   el.classList.remove('on');void el.offsetWidth;el.classList.add('on');if(el.getAnimations)for(const a of el.getAnimations()){a.currentTime=0;a.play();}
   if(warn)sfx.warn();else sfx.msg(sz,L);
-  cheerUntil=time+1.15;
+  cheerUntil=time+1.32; // até a animação acabar de sumir (1,3 s): a dica só entra depois, sem as duas juntas na tela
   // uma mensagem por vez: a comemoração tem prioridade; a dica que estava na tela volta pra fila e aparece depois
   if(toastEl.classList.contains('on')){clearTimeout(toastTimer);toastEl.classList.remove('on');if(performance.now()-toastAt<900)tipQ.unshift(toastEl.textContent);}
   return true;
@@ -2755,7 +2767,33 @@ function rollBoxUpdate(){
   if(k!==rbShown){rbShown=k;rollBox.hidden=false;rollBox.style.setProperty('--ic',it.color);
     rollBox.innerHTML=svg(it.icon)+(picked?'<b>'+it.name+'!</b>':'');
     rollBox.classList.remove('tick','pick');void rollBox.offsetWidth;rollBox.classList.add(picked?'pick':'tick');}
-  rollBox.style.top=Math.round(carBY()-carW()*1.12)+'px';
+  placeRollBox();
+}
+/* nada se sobrepõe: lista do que já ocupa a tela na corrida (HUD em HTML + carro e o que é desenhado em cima dele) */
+function hudObstacles(){
+  const out=[], w=carW(), by=carBY(), bh=Math.max(8,w*0.045), th=Math.max(9,w*0.05);
+  // carro e a "pilha" em cima dele: barra da curva com o texto (Direção) ou arco com o texto (Velocidade e Dupla)
+  const top=by-Math.max(w*1.02+12+bh*1.5,w*1.05+th*3.2)-6;
+  out.push({n:'carro',x:W/2-w/2,y:by-w*0.95,w:w,h:w*0.95});
+  out.push({n:'em cima do carro',x:W/2-w*0.66,y:top,w:w*1.32,h:by-w*0.95-top});
+  document.querySelectorAll('#hud .tag,#hud .coinbox>*,.tbtn,.pad button,#gauge,#itemTag .chip,#toast.on'+(cheerOn()?',#cheer':'')).forEach(el=>{
+    if(el.offsetParent===null&&getComputedStyle(el).position!=='fixed')return;
+    const r=el.getBoundingClientRect();if(r.width&&r.height)out.push({n:el.id||el.className,x:r.left,y:r.top,w:r.width,h:r.height});});
+  return out;
+}
+const hit=(a,b,m)=>a.x<b.x+b.w+m&&b.x<a.x+a.w+m&&a.y<b.y+b.h+m&&b.y<a.y+a.h+m;
+// caixa do sorteio: em cima da pilha do carro; se não couber (celular deitado), ao lado do carro, onde estiver livre
+function placeRollBox(){
+  const s=rollBox.offsetWidth||64, nh=30, lw=Math.max(s,120), w=carW(), by=carBY(), obs=hudObstacles(), up=obs[1].y;
+  const cand=[{cx:W/2,bot:up-8},{cx:W/2+w/2+16+s/2,bot:by-w*0.3},{cx:W/2-w/2-16-s/2,bot:by-w*0.3}];
+  let best=null,bestA=1e9;
+  for(const c of cand){
+    const box={x:c.cx-s/2,y:c.bot-s,w:s,h:s}, lbl={x:c.cx-lw/2,y:c.bot-s-nh,w:lw,h:nh};
+    if(lbl.y<4||lbl.x<4||lbl.x+lw>W-4)continue;
+    let a=0;for(const o of obs)for(const r of [box,lbl])if(hit(r,o,6))a+=1;
+    if(a<bestA){bestA=a;best=c;}if(!a)break;
+  }
+  best=best||cand[0];rollBox.style.left=Math.round(best.cx)+'px';rollBox.style.top=Math.round(best.bot)+'px';
 }
 function updateRaceHud(){
   if(state==='menu'){document.getElementById('itemTag').hidden=true;hudKey='';return;}
