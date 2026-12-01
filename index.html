@@ -1774,6 +1774,15 @@ const HAPTIC={
   go:[35]                 // VAI!
 };
 let hapticAt=0;
+/* toque nos botões da corrida: o mais leve de todos (abaixo do "lock" de 12 ms), só pra confirmar o que o dedo fez.
+   Virar = um tique, acelerar = um tique um pouco mais firme, frear = dois tiques curtinhos (parar).
+   Nunca corta nem atrasa a vibração de um acontecimento: se uma acabou de tocar, o toque fica quieto */
+const TAP={turn:[6],gas:[9],brake:[5,24,5]};
+function tapHaptic(k){
+  if(!navigator.vibrate||!isTouch||state!=='race'&&state!=='countdown')return;
+  if(performance.now()-hapticAt<140)return;
+  try{navigator.vibrate(TAP[k==='up'?'gas':k==='down'?'brake':'turn']);}catch(e){}
+}
 function haptic(k){
   if(!navigator.vibrate||!HAPTIC[k]||!isTouch)return;
   const now=performance.now();if(now-hapticAt<140&&k!=='medal')return; // nunca empilhar vibrações
@@ -3244,7 +3253,7 @@ function placeHalves(){
 touchEl.querySelectorAll('[data-k]').forEach(b=>{
   const k=b.dataset.k;
   const down=e=>{e.preventDefault();audioOn();try{b.setPointerCapture(e.pointerId);}catch(_){}
-    if(k==='up'&&!keys.up&&state==='countdown')sfx.turbo();keys[k]=true;b.classList.add('on');};
+    if(k==='up'&&!keys.up&&state==='countdown')sfx.turbo();if(!keys[k])tapHaptic(k);keys[k]=true;b.classList.add('on');};
   const up=()=>{keys[k]=false;b.classList.remove('on');};
   b.addEventListener('pointerdown',down);
   b.addEventListener('pointerup',up);b.addEventListener('pointercancel',up);b.addEventListener('lostpointercapture',up);
@@ -3258,7 +3267,7 @@ touchEl.querySelectorAll('.half').forEach(h=>{
     if(vis.length<2)return;
     btn=h.classList.contains('l')?vis[0]:vis[vis.length-1];
     try{h.setPointerCapture(e.pointerId);}catch(_){}
-    const k=btn.dataset.k;if(k==='up'&&!keys.up&&state==='countdown')sfx.turbo();
+    const k=btn.dataset.k;if(k==='up'&&!keys.up&&state==='countdown')sfx.turbo();if(!keys[k])tapHaptic(k);
     keys[k]=true;btn.classList.add('on');h.classList.add('on');};
   const up=()=>{if(!btn)return;keys[btn.dataset.k]=false;btn.classList.remove('on');h.classList.remove('on');btn=null;};
   h.addEventListener('pointerdown',down);
