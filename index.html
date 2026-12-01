@@ -1774,15 +1774,17 @@ const HAPTIC={
   go:[35]                 // VAI!
 };
 let hapticAt=0;
-/* toque nos botões da corrida: o mais leve de todos (abaixo do "lock" de 12 ms), só pra confirmar o que o dedo fez.
-   Virar = um tique, acelerar = um tique um pouco mais firme, frear = dois tiques curtinhos (parar).
+/* toque nos botões (corrida e menu): só pra confirmar o que o dedo fez. Três toques, os mesmos em todo o jogo:
+   tique = virar / escolher no menu · firme = acelerar / confirmar (botão verde, Continuar) · dois tiques curtos = frear / Voltar.
+   Abaixo de ~10 ms muito celular nem liga o motor (a v99 tinha 6 a 9 ms e não deu pra sentir), então ficam perto dos do jogo.
    Nunca corta nem atrasa a vibração de um acontecimento: se uma acabou de tocar, o toque fica quieto */
-const TAP={turn:[6],gas:[9],brake:[5,24,5]};
-function tapHaptic(k){
-  if(!navigator.vibrate||!isTouch||state!=='race'&&state!=='countdown')return;
+const TAP={tick:[13],firm:[20],back:[9,24,9]};
+function tapVibe(kind){
+  if(!navigator.vibrate||!isTouch||!TAP[kind])return;
   if(performance.now()-hapticAt<140)return;
-  try{navigator.vibrate(TAP[k==='up'?'gas':k==='down'?'brake':'turn']);}catch(e){}
+  try{navigator.vibrate(TAP[kind]);}catch(e){}
 }
+function tapHaptic(k){if(state==='race'||state==='countdown')tapVibe(k==='up'?'firm':k==='down'?'back':'tick');}
 function haptic(k){
   if(!navigator.vibrate||!HAPTIC[k]||!isTouch)return;
   const now=performance.now();if(now-hapticAt<140&&k!=='medal')return; // nunca empilhar vibrações
@@ -3216,6 +3218,12 @@ coreEl.addEventListener('click',e=>{if(menuEl.hidden)return;if(e.target.closest(
 function toggleAssist(){if(assist()){sfx.move();showToastNow('Na dificuldade assistida a troca de faixa fica sempre ligada');return;}save.assist=save.assist===false;saveGarage();sfx.move();layout();showToastNow(save.assist?'Troca de faixa assistida ligada':'Troca de faixa assistida desligada');}
 try{if(matchMedia('(pointer: coarse)').matches)setTouch(true);}catch(e){}
 window.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')setTouch(true);},true);
+// menu, pausa, fim e botões de pausar/som: o mesmo toque dos botões da corrida (os da corrida vibram no próprio botão)
+document.addEventListener('pointerdown',e=>{
+  if(e.pointerType!=='touch')return;
+  const t=e.target.closest('button,.item,.endkeys span');if(!t||t.closest('#touch .pad'))return;
+  tapVibe(t.matches('.core .ok,#pCont')?'firm':t.matches('.core .bk,#pMenu,#tBack')?'back':'tick');
+},true);
 function sndIcon(){tSnd.innerHTML=muted
   ?'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="m17 9 4 6M21 9l-4 6"/></svg>'
   :'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>';}
