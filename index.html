@@ -675,6 +675,18 @@ const BAL={upA:45,fall:85,brakeA:140,inertia:2.2,
   prep:1.3,straight:200,high:245,move:36,moveDown:70,
   arc0:80,arc1:300,center:0.25,
   shield:6,ima:6};
+/* ASSIST: nível "Assistido" (Opções > Dificuldade). Só dá mais folga; o Normal fica igual. Medalhas e moedas valem igual.
+   band / top = faixa verde (parte do limite da curva; no Normal BAND e 1.02) · warn / push / flip = vezes o BAL (aviso mais longo,
+   empurrão mais fraco, trocas mais lentas) · line = tolerância da faixa brilhante (Normal 0.25) · pull = puxão leve pra faixa no Direção ·
+   duoHi = onde a faixa laranja acende (Normal 0.97) · duoLook = vezes o tempo olhando a curva à frente na Dupla (Normal ~1 s) ·
+   lives / ramp / carEvery = Pista Livre (batidas; vezes a subida de velocidade e o intervalo do trânsito) · hit = vezes a perda nas batidas.
+   A velocidade máxima não muda. O Difícil vai sair desta mesma tabela, ao contrário. */
+const ASSIST={band:0.7,top:1.04,warn:2,push:0.6,flip:1.5,line:0.35,pull:0.8,duoHi:0.93,duoLook:1.4,lives:4,ramp:1.5,carEvery:1.5,hit:0.6};
+const assist=()=>save.diff==='assistido';
+const bandLo=()=>assist()?ASSIST.band:BAND, bandHi=()=>assist()?ASSIST.top:1.02;
+const balWarn=()=>BAL.warn*(assist()?ASSIST.warn:1), balFlipT=()=>(BAL.flipMin+Math.random()*(BAL.flipMax-BAL.flipMin))*(assist()?ASSIST.flip:1);
+const hitK=()=>resistK*(assist()?ASSIST.hit:1), duoHi=()=>assist()?ASSIST.duoHi:0.97;
+const laneAssist=()=>assist()||save.assist!==false, livreMax=()=>assist()?ASSIST.lives:LIVRE.lives;
 
 /* ---------- construção da pista ---------- */
 let segments=[], trackLength=0;
@@ -1198,13 +1210,13 @@ function chevColor(sp){
   // saiu da meta = laranja (o mesmo do aviso no arco); antes de entrar na meta, ou na faixa alta fora de alcance = amarelo
   if(mode==='velocidade'){
     if(!(balLim>0))return '#ffc400';
-    const inB=speed>=balLim*BAND&&speed<=balLim*1.02;
+    const inB=speed>=balLim*bandLo()&&speed<=balLim*bandHi();
     if(!balBroken&&(inB||((boostT>0||balGrace>0)&&speed>balLim)))return '#52f2a8';
-    if(balHigh&&!balBroken&&speed<balLim*BAND)return '#ffc400';
+    if(balHigh&&!balBroken&&speed<balLim*bandLo())return '#ffc400';
     return balOn||balBroken?'#ff7a1a':'#ffc400';
   }
-  if(speed>sp.lim*1.02)return '#ff5a4a';
-  if(speed>=sp.lim*BAND)return '#52f2a8';
+  if(speed>sp.lim*bandHi())return '#ff5a4a';
+  if(speed>=sp.lim*bandLo())return '#52f2a8';
   return '#ffc400';
 }
 function drawBox(x,y,w,h){
@@ -1593,7 +1605,7 @@ const fmtKm=k=>k.toFixed(1).replace('.',',')+' km';
 function updateTimer(){
   // Pista Livre: no lugar do relógio, a distância e as batidas que sobram (bolinhas cheias)
   if(mode==='livre'){
-    const t=fmtKm(livreKm)+'  '+'●'.repeat(livreLives)+'○'.repeat(Math.max(0,LIVRE.lives-livreLives));
+    const t=fmtKm(livreKm)+'  '+'●'.repeat(livreLives)+'○'.repeat(Math.max(0,livreMax()-livreLives));
     if(t!==livreShown){livreShown=t;document.getElementById('timer').textContent=t;document.getElementById('timerTag').classList.toggle('hot',livreLives===1);}
     return;
   }
@@ -1735,13 +1747,13 @@ function balance(dt,si){
   // a faixa só anda com a pista, suave e com limite de velocidade; o turbo não mexe nela
   balLim=stepLim(balLim,tgt,dt);
   const moving=Math.abs(tgt-balLim)>K*20, c=balLim*0.91, h=balLim*0.11;
-  const inBand=speed>=balLim*BAND&&speed<=balLim*1.02;
+  const inBand=speed>=balLim*bandLo()&&speed<=balLim*bandHi();
   balE=(speed-c)/h;
   if(balBroken){if((balCool-=dt)<=0){balBroken=false;balOn=false;}return;}
   if(!balOn){
     if(!inBand)return;
     balOn=true;balHeld=0;balSeg=0;balOut=0;balPush=0;balDir=Math.random()<.5?-1:1;
-    balFlip=BAL.flipMin+Math.random()*(BAL.flipMax-BAL.flipMin);
+    balFlip=balFlipT();
     tip('bal','Segure o ponteiro no verde acelerando e soltando');
   }
   // turbo ou alvo mudando: o ponteiro só acompanha, sem empurrão e sem contar o aviso
@@ -1750,7 +1762,7 @@ function balance(dt,si){
   // turbo: o ponteiro passa do verde à vontade; depois, tempo livre pra cair de volta (acaba assim que entra no verde)
   if(boostT>0)balGrace=BAL.grace;
   else if(balGrace>0)balGrace=inBand?0:balGrace-dt;
-  if(boostT>0||balGrace>0||moving||(balHigh&&speed<balLim*BAND)){balOut=0;return;}
+  if(boostT>0||balGrace>0||moving||(balHigh&&speed<balLim*bandLo())){balOut=0;return;}
   balHeld+=dt;balSeg+=dt*(balHigh?2:1);
   if(balSeg>=BAL.mile){
     balSeg=0;balMult=Math.min(BAL.multMax,balMult+1);stats.mult=Math.max(stats.mult||1,balMult);
@@ -1759,7 +1771,7 @@ function balance(dt,si){
   }
   const k=balK();
   balFlip-=dt;
-  if(balFlip<=0){balDir=-balDir;balFlip=(BAL.flipMin+Math.random()*(BAL.flipMax-BAL.flipMin))/Math.sqrt(k);}
+  if(balFlip<=0){balDir=-balDir;balFlip=balFlipT()/Math.sqrt(k);}
   balPush+=(balDir-balPush)*Math.min(1,dt*2.5);
   balAct=true; // o empurrão entra em balDrive, junto com o peso
   // bem no centro da meta: um toque curto de vibração ao chegar (no máximo a cada 1,2 s)
@@ -1767,11 +1779,11 @@ function balance(dt,si){
   if(cen&&!balCen&&time-balCenAt>1.2){haptic('center');balCenAt=time;}
   balCen=cen;
   if(inBand)balOut=0;
-  else if((balOut+=dt)>=BAL.warn){
+  else if((balOut+=dt)>=balWarn()){
     // escudo: segura o ritmo e o multiplicador, e o ponteiro é puxado de volta pro verde
     if(protect()){balOut=0;balGrace=1.5;return;}
     balBroken=true;balCool=BAL.cool;balV=Math.min(balV,0);balAct=false;balOut=0;balSeg=0;balMult=1;if(curveT>0)curveBroke=true;
-    speed*=1-BAL.loss*resistK;hitT=0.35;sfx.hole();
+    speed*=1-BAL.loss*hitK();hitT=0.35;sfx.hole();
     if(seqN>=3){const n=seqN;seqN=0;updateCoinsHud(false);warnCheer('Perdeu o ritmo · sequência de '+n);}else{seqN=0;updateCoinsHud(false);warnCheer('Perdeu o ritmo!');}
   }
 }
@@ -1823,7 +1835,7 @@ function arcNeedle(g,a,glow){
 function drawDuoArc(){
   if(duoArcA<0.02||!duoNextLim)return;
   const g=arcGeo(), {R,cx,cy,th,U,toA}=g, kmh=speed*U;
-  const lo=duoNextLim*(duoNextFast?FAST.lo:BAND)*U, hi=duoNextLim*0.97*U, over=kmh>hi, under=duoNextFast&&kmh<lo, ok=!over&&kmh>=lo;
+  const lo=duoNextLim*(duoNextFast?FAST.lo:bandLo())*U, hi=duoNextLim*duoHi()*U, over=kmh>hi, under=duoNextFast&&kmh<lo, ok=!over&&kmh>=lo;
   ctx.save();ctx.globalAlpha=duoArcA;
   arcTrack(g);
   const b0=toA(lo), b1=toA(hi);
@@ -1840,7 +1852,7 @@ function balDrive(dt){
   let a=keys.up?BAL.upA*turboK:keys.down?-BAL.brakeA:-BAL.fall;
   if(balAct){
     const k=balK();
-    a+=limit(balPush*BAL.push*k,-BAL.dist,BAL.dist);
+    a+=limit(balPush*BAL.push*(assist()?ASSIST.push:1)*k,-BAL.dist,BAL.dist);
     a-=BAL.lean*limit(-balE,0,1.5);
   }
   // trocar de direção responde mais rápido: o peso fica no embalo e na queda, sem atraso pra obedecer
@@ -1857,7 +1869,7 @@ function drawBalanceArc(){
   const g=arcGeo(), {R,cx,cy,th,SPAN,top,U,toA}=g;
   const warn=balOut>0&&!balBroken, k=balOn?balK():1;
   const jit=(reduceMotion||!balOn||balBroken)?0:Math.sin(time*9)*0.0035*k;
-  const a=toA(kmhA)+jit, b0=toA(balLim*BAND*U), b1=toA(balLim*1.02*U);
+  const a=toA(kmhA)+jit, b0=toA(balLim*bandLo()*U), b1=toA(balLim*bandHi()*U);
   ctx.save();ctx.globalAlpha=balShow*(balBroken?0.45:1);
   arcTrack(g);
   // verde no normal, laranja e amarelo piscando no aviso, cinza ao perder o ritmo
@@ -1878,7 +1890,7 @@ function drawBalanceArc(){
     ctx.save();ctx.font=Math.round(th*2)+'px "Russo One", "Arial Black", sans-serif';ctx.fillStyle='#ffc400';ctx.textAlign='left';ctx.textBaseline='middle';
     ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=4;ctx.fillText('x'+balMult,cx+Math.cos(top+SPAN)*R+th*1.2,cy+Math.sin(top+SPAN)*R);ctx.restore();
   }
-  if(warn){const f=1-balOut/BAL.warn;ctx.strokeStyle='#ff7a1a';ctx.lineWidth=Math.max(3,th*0.35);const bc=(b0+b1)/2;ctx.beginPath();ctx.arc(cx,cy,R+th,bc-SPAN*0.5*f,bc+SPAN*0.5*f);ctx.stroke();}
+  if(warn){const f=1-balOut/balWarn();ctx.strokeStyle='#ff7a1a';ctx.lineWidth=Math.max(3,th*0.35);const bc=(b0+b1)/2;ctx.beginPath();ctx.arc(cx,cy,R+th,bc-SPAN*0.5*f,bc+SPAN*0.5*f);ctx.stroke();}
   arcNeedle(g,a,balOn&&!balBroken&&Math.abs(balE)<BAL.center);
   ctx.font='700 '+Math.round(th*1.5)+'px "Chakra Petch", sans-serif';ctx.textAlign='center';ctx.textBaseline='bottom';
   const perfect=curveT>0.6&&goodT/curveT>=0.6;
@@ -1901,7 +1913,7 @@ function tickRace(dt){
     if(mode==='livre'){raceT+=dt;const kmPrev=livreKm;livreKm+=speed/maxSpeed*240*dt/3600;
       const mk=medals().find(md=>kmPrev<md.n&&livreKm>=md.n);
       if(mk){haptic('medal');cheer('Medalha de '+mk.label+'!',true,8);updateCoinsHud(false);}
-      if(raceT>=livreNextCar){livreNextCar+=LIVRE.carEvery;if(traffic.length<LIVRE.maxCars)livreAddCar();}}
+      if(raceT>=livreNextCar){livreNextCar+=LIVRE.carEvery*(assist()?ASSIST.carEvery:1);if(traffic.length<LIVRE.maxCars)livreAddCar();}}
     else raceT-=dt;
     stats.cleanT+=dt;pumpTips();
     if(rollT>0&&(rollT-=dt)<=0)finishRoll();else if(rollT>0)rollTick();
@@ -2385,23 +2397,23 @@ function update(dt){
   if(shieldT>0){shieldT-=dt;if(shieldT<=0){shieldT=0;shield=false;}}
   magnetR=magT>0?0.9:0.22;
   // escorregão: rápido demais na curva (só quando o jogador cuida da velocidade)
-  if(inCurve&&playerDrives&&mode!=='velocidade'&&speed>lim*1.02){
+  if(inCurve&&playerDrives&&mode!=='velocidade'&&speed>lim*bandHi()){
     slideOut=Math.min(1,slideOut+dt*3);
     if(!slideTold){slideTold=true;warnCheer('Rápido demais!');tip('slide',mode==='dupla'?'Faixa laranja = rápido demais: alivie antes da curva':'Na curva, freie até o arco ficar no verde');}
   }else{slideOut=Math.max(0,slideOut-dt*2);if(!inCurve)slideTold=false;}
   // Curva perfeita: Direção = ficar na faixa brilhante; Velocidade = ficar no verde; Dupla = os dois juntos
-  const inBand=speed>=lim*BAND&&speed<=lim*1.02;
+  const inBand=speed>=lim*bandLo()&&speed<=lim*bandHi();
   duoGood=false;
   /* Dupla nova, olhando ~1 s à frente:
      - faixa laranja: vem curva forte e o carro passou de 97% do limite dela (derrapa acima de 102%, então dá tempo de aliviar);
      - meta (arco acima do carro): aparece só chegando na curva e some logo depois de entrar no verde (ou 1,4 s depois de entrar nela);
      - turbo da curva: fica guardado e só solta quando a faixa acaba e não vem outra curva forte; nunca passa do limite da próxima curva. */
-  if(mode==='dupla'){let m=0,fa=false;const n=Math.max(20,Math.round(speed/segmentLength));
+  if(mode==='dupla'){let m=0,fa=false;const n=Math.max(20,Math.round(speed/segmentLength*(assist()?ASSIST.duoLook:1)));
     // só a primeira curva forte à frente conta (até ela mudar de lado): a meta é a dela
     for(let i=0,sg0=0;i<n;i++){const s=segments[(playerSegment.index+i)%segments.length], c=Math.abs(s.curve);
       if(!sg0){if(c<1.5)continue;sg0=Math.sign(s.curve);fa=!!s.fast;}else if(Math.sign(s.curve)!==sg0)break;if(c>m)m=c;}
     duoAhead=m>=1.5;if(duoAhead){duoNextLim=fa?fastLimit(m):curveLimit(m);duoNextFast=fa;}
-    duoFast=duoAhead&&speed>duoNextLim*0.97;duoFastA+=((duoFast?1:0)-duoFastA)*Math.min(1,dt*8);
+    duoFast=duoAhead&&speed>duoNextLim*duoHi();duoFastA+=((duoFast?1:0)-duoFastA)*Math.min(1,dt*8);
     // curva rápida: abaixo do verde a faixa fica amarela ("acelera"), sem punição nenhuma
     duoSlow=duoAhead&&fa&&speed<duoNextLim*FAST.lo;duoSlowA+=((duoSlow?1:0)-duoSlowA)*Math.min(1,dt*8);
     if(duoSlow)tip('fastcurve','Faixa por fora = curva rápida: pé no fundo!');
@@ -2416,8 +2428,10 @@ function update(dt){
     if(!curveDir)curveDir=cdir;
     // tempo pra atravessar até a faixa nova não conta: só começa depois de acertar ou após 0,6 s
     curveAge+=dt;if(goodT>0||curveAge>0.6)curveT+=dt;
-    const onLine=Math.abs(playerX-(playerSegment.line??cdir*LINE_OFF))<0.25;
-    const good=mode==='velocidade'?inBand:mode==='dupla'?(onLine&&speed<=lim*1.02&&slideOut<0.2&&(!playerSegment.fast||speed>=lim*FAST.lo)):onLine;
+    const lineX=playerSegment.line??cdir*LINE_OFF, onLine=Math.abs(playerX-lineX)<(assist()?ASSIST.line:0.25);
+    // Assistido, Direção: sem tocar, o carro escorrega devagar pra faixa brilhante
+    if(assist()&&mode==='direcao'&&!keys.left&&!keys.right)playerX+=(lineX-playerX)*Math.min(1,dt*ASSIST.pull);
+    const good=mode==='velocidade'?inBand:mode==='dupla'?(onLine&&speed<=lim*bandHi()&&slideOut<0.2&&(!playerSegment.fast||speed>=lim*FAST.lo)):onLine;
     if(good&&!curveBroke){goodT+=dt;
       // Direção e Dupla: enquanto a curva está sendo acertada, um toque leve a cada 0,45 s
       const pulse=mode!=='velocidade'&&time-lockAt>0.45;
@@ -2433,7 +2447,7 @@ function update(dt){
   if(ctrl&&slideOut>0.2){skidT-=dt;if(skidT<=0){skidT=0.09;sfx.skid(1);}}
   if(!ctrl){
     steer*=Math.pow(0.0005,dt);
-  }else if(mode==='livre'&&save.assist!==false){
+  }else if(mode==='livre'&&laneAssist()){
     // troca de faixa assistida: cada toque pula uma faixa (segurar não repete) e o carro fica na faixa sozinho, até na curva
     if(keys.left&&!laneHeldL&&livreLane>0){livreLane--;laneAt=time;sfx.move();}
     if(keys.right&&!laneHeldR&&livreLane<2){livreLane++;laneAt=time;sfx.move();}
@@ -2469,14 +2483,14 @@ function update(dt){
   }else{
     // no Direção só se vira (duas direções): o carro anda sempre no máximo; turbo só nas curvas perfeitas e nas placas
     // Pista Livre: a velocidade sobe com o tempo, de LIVRE.start até LIVRE.top da máxima do carro
-    const cap=mode==='livre'?topSpeed*(LIVRE.start+(LIVRE.top-LIVRE.start)*Math.min(1,raceT/LIVRE.ramp)):topSpeed;
+    const cap=mode==='livre'?topSpeed*(LIVRE.start+(LIVRE.top-LIVRE.start)*Math.min(1,raceT/(LIVRE.ramp*(assist()?ASSIST.ramp:1)))):topSpeed;
     if(speed<cap)speed=Math.min(accelerate(speed,accel*turboK,dt),cap);
     else speed=Math.max(accelerate(speed,decel,dt),cap);
   }
   if(slideOut>0)speed=accelerate(speed,decel*1.5*slideOut,dt);
   // no Velocidade o turbo só empurra enquanto segura ↑: soltando ou freando, o carro desacelera normal
   // turbo: na Dupla, com curva forte chegando, não passa de 97% do limite dela (prêmio nunca faz errar)
-  if(boostT>0&&ctrl&&(mode!=='velocidade'||keys.up)){const cap=(mode==='dupla'&&duoAhead)?duoNextLim*0.97:topSpeed*1.2;if(speed<cap)speed=Math.min(accelerate(speed,accel*3,dt),cap);}
+  if(boostT>0&&ctrl&&(mode!=='velocidade'||keys.up)){const cap=(mode==='dupla'&&duoAhead)?duoNextLim*duoHi():topSpeed*1.2;if(speed<cap)speed=Math.min(accelerate(speed,accel*3,dt),cap);}
   if(ctrl&&mode==='velocidade')balance(dt,playerSegment.index);
   // visual do carro: mola suave entre direção, curva e escorregão (vale pra qualquer carro)
   const tgtYaw=limit(steer*0.7+cv*sp*0.05-(slideOut?cdir*0.45*slideOut:0),-1.1,1.1);
@@ -2500,7 +2514,7 @@ function update(dt){
     }
     else if(o.type==='hole'&&!o.hit&&dxo<0.22&&holeOn(o)){
       o.hit=true;if(protect())continue;
-      speed*=1-0.45*resistK;hitT=0.35;onHit('hole');if(mode!=='velocidade')tip('hole',mode==='dupla'?'Buraco! Quem vira: desvie pelo lado':'Buraco! Vire pra desviar');
+      speed*=1-0.45*hitK();hitT=0.35;onHit('hole');if(mode!=='velocidade')tip('hole',mode==='dupla'?'Buraco! Quem vira: desvie pelo lado':'Buraco! Vire pra desviar');
     }
     else if(o.type==='box'&&!o.taken&&dxo<0.3&&mode!=='velocidade'){o.taken=true;giveItem();}
     else if(o.type==='pad'&&o.rank<padCount&&!o.hit&&dxo<0.3){o.hit=true;boostT=Math.max(boostT,0.8);sfx.turbo();haptic('turbo');cheer('Turbo!');}
@@ -2560,7 +2574,7 @@ function update(dt){
     if(ctrl&&c.cd===0&&d>-80&&d<segmentLength*0.9&&Math.abs(playerX-c.offset)<0.25&&speed>c.speed){
       c.cd=1.2;
       if(!protect()){
-        speed=speed-(speed-c.speed*0.7)*resistK;hitT=0.35;onHit('car');if(mode!=='velocidade')tip('car',mode==='dupla'?'Bateu no carro! Quem vira: passe pelo lado':'Bateu no carro! Vire pra passar pelo lado');
+        speed=speed-(speed-c.speed*0.7)*hitK();hitT=0.35;onHit('car');if(mode!=='velocidade')tip('car',mode==='dupla'?'Bateu no carro! Quem vira: passe pelo lado':'Bateu no carro! Vire pra passar pelo lado');
       }
     }
     if(ctrl&&c.pd!==undefined&&c.pd>0&&d<=0&&d>-segmentLength*3&&c.cd===0){onClear('car');
@@ -2582,7 +2596,7 @@ function update(dt){
         playerX=o.offset+away*hw;steer=0;yawV-=away*6;
         if(bumpCd<=0){
           bumpCd=0.7;sfx.bonk();
-          if(!shield){speed=Math.max(speed*(1-0.3*resistK),maxSpeed*0.2);hitT=0.15;}
+          if(!shield){speed=Math.max(speed*(1-0.3*hitK()),maxSpeed*0.2);hitT=0.15;}
           if(mode!=='velocidade')tip('solid','Árvores, casas e postes são sólidos: volte pra pista');
         }
       }
@@ -2675,11 +2689,11 @@ function updateRaceHud(){
   }
   let band='', over=false;
   // no Velocidade o velocímetro espelha a meta: mesma faixa do arco, vermelho só no aviso
-  if(race&&mode==='velocidade'){if(balLim>0)band=arcU(balLim*BAND).toFixed(1)+','+arcU(balLim*1.02).toFixed(1);over=balOut>0&&!balBroken;}
+  if(race&&mode==='velocidade'){if(balLim>0)band=arcU(balLim*bandLo()).toFixed(1)+','+arcU(balLim*bandHi()).toFixed(1);over=balOut>0&&!balBroken;}
   else if(race&&drives){
     const ps=findSegment(position+playerZ);let m=0;
     for(let i=0;i<45;i++)m=Math.max(m,Math.abs(segments[(ps.index+i)%segments.length].curve));
-    if(m>=1.5){const l=curveLimit(m);band=arcU(l*BAND).toFixed(1)+','+arcU(l*1.02).toFixed(1);over=speed>l*1.02;}
+    if(m>=1.5){const l=curveLimit(m);band=arcU(l*bandLo()).toFixed(1)+','+arcU(l*bandHi()).toFixed(1);over=speed>l*bandHi();}
   }
   const key=x2+'|'+chips.map(c=>c.join()).join(';')+'|'+band+'|'+over;
   if(key===hudKey)return;hudKey=key;
@@ -2754,7 +2768,7 @@ const SCREENS={
   main:{title:'Menu',items:[
     {id:'run',label:'Correr',icon:'flag',name:'Correr',desc:'Escolha o modo e vá pra pista.'},
     {id:'garage',label:'Garagem',icon:'garage',name:'Garagem',desc:'Você tem {moedas} moedas.',sub:'Troque de carro ou melhore na Oficina.'},
-    {id:'options',label:'Opções',icon:'gear',name:'Opções',desc:'Botões, gráficos e vibração.'}]},
+    {id:'options',label:'Opções',icon:'gear',name:'Opções',desc:'Dificuldade, botões, gráficos e vibração.'}]},
   options:{title:'Opções',back:'main',items:[]},
   modes:{title:'Escolha o modo',back:'main',items:[
     {id:'direcao',label:'Direção',icon:'wheel',name:'Direção',desc:'Você vira, o carro acelera.',sub:'Siga a faixa brilhante nas curvas: mais turbo e mais moedas.',keys:['← →','A D']},
@@ -2786,8 +2800,11 @@ function refreshDyn(){
     return {id:'car:'+c.id,car:c,label:ok?c.name:'?',icon:ok?'car':'mystery',soon:!ok,
       name:ok?c.name:'???',desc:ok?(on?'É com ele que você corre agora.':'Aperte ↑ pra correr com ele.')+giftText(c):unlockText(c)};
   });
-  const side=save.side||'right', gfx=save.gfx||'auto';
+  const side=save.side||'right', gfx=save.gfx||'auto', as=assist();
   SCREENS.options.items=[
+    {id:'opt:diff',label:'Dificuldade',icon:'gauge',name:'Dificuldade: '+(as?'Assistido':'Normal'),ok:'Trocar',
+      desc:as?'Mais folga: faixa verde maior, mais tempo pra reagir e batidas mais leves.':'O jogo como ele é.',
+      sub:'Medalhas e moedas valem igual nos dois.'},
     {id:'opt:side',label:'Botões',icon:'hands',name:'Botões: '+SIDE_TXT[side],ok:'Trocar',
       desc:{right:'Os dois botões juntos no canto direito.',left:'Os dois botões juntos no canto esquerdo.',split:'Um botão em cada canto.'}[side],
       sub:'Vale pro tablet. A coluna da tela em cima de cada botão também aperta. No celular fica um em cada canto.'},
@@ -2883,7 +2900,7 @@ function layout(){
   else coreEl.innerHTML='<h2'+(screen==='title'?' class="press"':'')+'>'+(screen==='title'&&document.documentElement.classList.contains('touch')?'Toque para começar':it.name)+'</h2><p>'+String(it.desc).replace('{moedas}',coinsTotal)+'</p>'+(it.sub?'<small class="sub">'+it.sub+'</small>':'')+keys;
   // botão de confirmar no centro (o próprio botão da roda continua funcionando)
   // Pista Livre: liga e desliga a troca de faixa assistida (fica guardado)
-  if(screen==='modes'&&it.id==='livre'){const on=save.assist!==false;
+  if(screen==='modes'&&it.id==='livre'){const on=laneAssist();
     coreEl.insertAdjacentHTML('beforeend','<button type="button" class="tog" aria-pressed="'+on+'"><span class="sw"></span>Troca de faixa assistida<small>'+(on?'Um toque muda de faixa':'Segure pra virar, como no Direção')+'</small></button>');}
   if(screen!=='title'&&!it.soon)coreEl.insertAdjacentHTML('beforeend','<button type="button" class="ok">'+(it.id==='resume'?'Continuar':it.ok||({modes:'Correr',cars:'Escolher',shop:'Comprar'}[screen]||'Entrar'))+'</button>');
 }
@@ -2911,7 +2928,8 @@ function confirm(){
     if(it.id==='options')return go('options');
   }
   if(screen==='options'){
-    if(it.id==='opt:side'){const o=['right','left','split'];save.side=o[(o.indexOf(save.side||'right')+1)%3];saveGarage();applySide();showToast('Botões: '+SIDE_TXT[save.side]);}
+    if(it.id==='opt:diff'){save.diff=assist()?'normal':'assistido';saveGarage();showToast('Dificuldade: '+(assist()?'Assistido':'Normal'));}
+    else if(it.id==='opt:side'){const o=['right','left','split'];save.side=o[(o.indexOf(save.side||'right')+1)%3];saveGarage();applySide();showToast('Botões: '+SIDE_TXT[save.side]);}
     else if(it.id==='opt:gfx'){save.gfx=save.gfx==='leve'?'auto':'leve';saveGarage();setGfx(save.gfx==='leve'?2:0);showToast(save.gfx==='leve'?'Gráficos leves':'Gráficos automáticos');}
     else if(it.id==='opt:vib'){
       // vibrate devolve false quando o navegador bloqueia (ou não tem vibração)
@@ -2970,7 +2988,7 @@ function startRace(m){
   boostT=0;slideOut=0;slideTold=false;yaw=0;yawV=0;aiLane=0;aiHold=0;aiVX=0;dirSkill=0.55;dirStreak=0;duoLim=0;duoHigh=false;duoSkill=0.55;duoStreak=0;duoTurbo=0;duoArcA=0;duoNextLim=0;duoEntry=false;balOn=false;balBroken=false;balHeld=0;balSeg=0;balOut=0;balPush=0;balLim=0;balCool=0;balV=0;balAct=false;balHigh=false;balGrace=0;balMult=1;curveBroke=false;curveT=0;goodT=0;curveDir=0;curveShow=0;wasGood=false;curveAge=0;
   magT=0;bombT=0;shield=false;shieldT=0;rollT=0;tipQ.length=0;cheerUntil=-9;tipGapAt=0;booms.length=0;bombsFly.length=0;for(const c of traffic)c.targeted=false;
   lastSeg=-1;endShown=false;rowStreak=0;
-  livreKm=0;livreNextCar=LIVRE.carEvery;livreLives=LIVRE.lives;livreLane=1;laneAt=-9;laneHeldL=laneHeldR=true;livreShown='';
+  livreKm=0;livreNextCar=LIVRE.carEvery*(assist()?ASSIST.carEvery:1);livreLives=livreMax();livreLane=1;laneAt=-9;laneHeldL=laneHeldR=true;livreShown='';
   state='countdown';countT=3;raceT=m==='livre'?0:RACE_SECONDS;shownSec=-1;updateTimer();
   document.getElementById('end').hidden=true;document.getElementById('pause').hidden=true;pausedFrom=null;suspended=null;
   const md=MODES[m];
@@ -3036,7 +3054,7 @@ let isTouch=false, touchKey='';
 function setTouch(on){if(on===isTouch)return;isTouch=on;document.documentElement.classList.toggle('touch',on);syncTouch();if(!menuEl.hidden)layout();}
 // na tela inicial, tocar no meio da roda também começa
 coreEl.addEventListener('click',e=>{if(menuEl.hidden)return;if(e.target.closest('.tog')){toggleAssist();return;}if(screen==='title'||e.target.closest('.ok'))confirm();});
-function toggleAssist(){save.assist=save.assist===false;saveGarage();sfx.move();layout();showToastNow(save.assist?'Troca de faixa assistida ligada':'Troca de faixa assistida desligada');}
+function toggleAssist(){if(assist()){sfx.move();showToastNow('No Assistido a troca de faixa assistida fica sempre ligada');return;}save.assist=save.assist===false;saveGarage();sfx.move();layout();showToastNow(save.assist?'Troca de faixa assistida ligada':'Troca de faixa assistida desligada');}
 try{if(matchMedia('(pointer: coarse)').matches)setTouch(true);}catch(e){}
 window.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')setTouch(true);},true);
 function sndIcon(){tSnd.innerHTML=muted
