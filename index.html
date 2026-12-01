@@ -1284,31 +1284,36 @@ function drawGate(s,g){
   ctx.save();ctx.globalAlpha*=near;
   const h=rw*0.95, pw=Math.max(2,rw*0.05);
   const xl=a.x-rw*1.12, xr=a.x+rw*1.12, y=a.y, top=y-h;
-  const kmh=speed/maxSpeed*240, ok=g.hit?false:(g.kind==='min'?kmh>=g.v:kmh<=g.v);
-  const col=g.hit?'#6b6f78':ok?'#52f2a8':(g.kind==='min'?'#ffc400':'#ff7a1a');
+  // Velocidade: o portão segue a meta do ponteiro (verde = na meta agora); nos outros modos, o número escrito
+  const vel=mode==='velocidade', vm=vel?velMeta():'';
+  const kmh=speed/maxSpeed*240, ok=g.hit?false:vel?vm==='hit':(g.kind==='min'?kmh>=g.v:kmh<=g.v);
+  const col=g.hit?'#6b6f78':ok?'#52f2a8':vel?(vm==='out'?'#ff7a1a':'#ffc400'):(g.kind==='min'?'#ffc400':'#ff7a1a');
   ctx.fillStyle='#2a2c31';ctx.fillRect(xl-pw/2,top,pw,h);ctx.fillRect(xr-pw/2,top,pw,h);
   const bh=rw*0.26;
   ctx.fillStyle='#15161a';rr(xl-pw,top-bh*0.1,xr-xl+pw*2,bh,bh*0.2);ctx.fill();
   ctx.fillStyle=col;rr(xl,top,xr-xl,bh*0.8,bh*0.16);ctx.fill();
   if(bh>8){
     ctx.fillStyle='#15161a';ctx.font=Math.round(bh*0.6)+'px "Russo One", "Arial Black", sans-serif';
-    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(gateLabel(g)+' km/h',a.x,top+bh*0.42,(xr-xl)*0.9);
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(vel?'NA META':gateLabel(g)+' km/h',a.x,top+bh*0.42,(xr-xl)*0.9);
   }
   if(ok&&!reduceMotion){ctx.globalAlpha*=0.12+0.08*Math.sin(time*10);ctx.fillStyle='#52f2a8';ctx.fillRect(xl,top+bh*0.8,xr-xl,h-bh*0.8);}
   ctx.restore();
+}
+/* Velocidade: estado da meta agora, usado pelas setas das curvas e pelos portões (um critério só pra tudo).
+   'hit' = ponteiro no verde (ou passando dele no turbo) · 'out' = saiu da meta · 'wait' = ainda não entrou, ou faixa alta fora de alcance */
+function velMeta(){
+  if(!(balLim>0))return 'wait';
+  const inB=speed>=balLim*bandLo()&&speed<=balLim*bandHi();
+  if(!balBroken&&(inB||((boostT>0||balGrace>0)&&speed>balLim)))return 'hit';
+  if(balHigh&&!balBroken&&speed<balLim*bandLo())return 'wait';
+  return balOn||balBroken?'out':'wait';
 }
 function chevColor(sp){
   // Dupla nova: a velocidade vem do número no chão; as setas ficam só como aviso de direção
   if(state!=='race'||autoGas()||mode==='dupla'||!sp.lim)return '#ffc400';
   // Velocidade: todas as placas seguem a meta de agora. Acertou (ponteiro no verde, ou passando dele no turbo) = verde;
   // saiu da meta = laranja (o mesmo do aviso no arco); antes de entrar na meta, ou na faixa alta fora de alcance = amarelo
-  if(mode==='velocidade'){
-    if(!(balLim>0))return '#ffc400';
-    const inB=speed>=balLim*bandLo()&&speed<=balLim*bandHi();
-    if(!balBroken&&(inB||((boostT>0||balGrace>0)&&speed>balLim)))return '#52f2a8';
-    if(balHigh&&!balBroken&&speed<balLim*bandLo())return '#ffc400';
-    return balOn||balBroken?'#ff7a1a':'#ffc400';
-  }
+  if(mode==='velocidade'){const v=velMeta();return v==='hit'?'#52f2a8':v==='out'?'#ff7a1a':'#ffc400';}
   if(speed>sp.lim*bandHi())return '#ff5a4a';
   if(speed>=sp.lim*bandLo())return '#52f2a8';
   return '#ffc400';
@@ -2627,11 +2632,12 @@ function update(dt){
     }
     else if(o.type==='gate'&&!o.hit){
       o.hit=true;if(!playerDrives)continue;
-      const ok=o.kind==='min'?kmhNow>=o.v:kmhNow<=o.v;
+      // Velocidade: vale estar na meta do ponteiro (o mesmo verde das setas e do arco); nos outros modos, o número escrito
+      const vel=mode==='velocidade', ok=vel?velMeta()==='hit':(o.kind==='min'?kmhNow>=o.v:kmhNow<=o.v);
       sfx.gate(ok);if(ok)haptic('gate');
-      if(ok){const g5=GATE_COINS, prev=raceCoins;raceCoins+=g5;coinsTotal+=g5;saveCoins();updateCoinsHud(true);stats.gates++;nice('Portão '+gateLabel(o)+' · +'+g5+' moedas',4);medalCheck(prev);}
-      else warnCheer(o.kind==='min'?'Faltou velocidade':'Rápido demais pro portão');
-      tip('gate','Portões: passe na velocidade escrita pra ganhar +5 moedas');
+      if(ok){const g5=GATE_COINS, prev=raceCoins;raceCoins+=g5;coinsTotal+=g5;saveCoins();updateCoinsHud(true);stats.gates++;nice((vel?'Portão na meta':'Portão '+gateLabel(o))+' · +'+g5+' moedas',4);medalCheck(prev);}
+      else warnCheer(vel?'Fora da meta no portão':o.kind==='min'?'Faltou velocidade':'Rápido demais pro portão');
+      tip('gate',vel?'Portões: passe com o ponteiro no verde pra ganhar +5 moedas':'Portões: passe na velocidade escrita pra ganhar +5 moedas');
     }
     else if(o.type==='hole'&&!o.hit&&dxo<0.22&&holeOn(o)){
       o.hit=true;if(protect())continue;
