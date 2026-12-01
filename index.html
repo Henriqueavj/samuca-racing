@@ -197,6 +197,19 @@ kbd{
 .core .tog[aria-pressed="true"] .sw::after{transform:translateX(16px);background:var(--deep)}
 .core .tog:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 @media (max-width:559px){.core .tog{padding:6px 10px;font-size:12px}.core .tog small{font-size:11px}}
+/* toggle das Opções: um retângulo com as escolhas lado a lado, separadas por um traço fino; a escolhida fica em menta
+   (mesmo verde e texto escuro do selo "Escolhido" dos carros) */
+.core .seg{display:flex;width:100%;max-width:290px;border:1px solid color-mix(in srgb,var(--mint) 45%,transparent);border-radius:14px;overflow:hidden;
+  background:color-mix(in srgb,var(--deep) 55%,transparent)}
+.core .seg button{flex:1;min-height:48px;padding:10px 6px;border:0;background:transparent;color:var(--ink);font:700 13px var(--font-ui);letter-spacing:.08em;
+  text-transform:uppercase;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .15s,color .15s}
+.core .seg button+button{border-left:1px solid color-mix(in srgb,var(--mint) 35%,transparent)}
+.core .seg button.on{background:var(--mint);color:var(--deep)}
+.core .seg button:focus-visible{outline:2px solid var(--ink);outline-offset:-3px}
+/* textos das Opções com altura reservada (3 e 2 linhas): trocar de escolha não empurra nada */
+.core p.fix{min-height:calc(1.35em*3);display:flex;align-items:flex-start;justify-content:center}
+.core .sub.fix{min-height:calc(1.4em*2)}
+@media (max-width:559px){.core .seg button{font-size:11px;letter-spacing:.04em;padding:8px 4px;min-height:42px}}
 .keys{display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
 .press{animation:pulse 1.6s ease-in-out infinite}
 .foot{
@@ -2782,6 +2795,13 @@ const SCREENS={
   shop:{title:'Oficina',back:'garage',items:[]}
 };
 const SIDE_TXT={right:'juntos à direita',left:'juntos à esquerda',split:'separados'};
+// escolhe direto um valor de uma opção (toque no toggle ou ↑ no teclado)
+function setOpt(id,v){
+  if(id==='opt:diff'){save.diff=v;showToast(v==='assistido'?'Dificuldade assistida':'Dificuldade padrão');}
+  else if(id==='opt:side'){save.side=v;applySide();showToast('Botões: '+SIDE_TXT[v]);}
+  else if(id==='opt:gfx'){save.gfx=v;setGfx(v==='leve'?2:0);showToast(v==='leve'?'Gráficos leves':'Gráficos automáticos');}
+  saveGarage();sfx.move();refreshDyn();layout();
+}
 function applySide(){document.documentElement.dataset.side=save.side||'right';placeHalves();}
 function unlockText(c){
   if(!carReady(c))return 'Carro misterioso. Ainda vai ser criado.';
@@ -2801,17 +2821,23 @@ function refreshDyn(){
       name:ok?c.name:'???',desc:ok?(on?'É com ele que você corre agora.':'Aperte ↑ pra correr com ele.')+giftText(c):unlockText(c)};
   });
   const side=save.side||'right', gfx=save.gfx||'auto', as=assist();
+  /* cada opção: título em cima, toggle com as escolhas (a escolhida fica em menta, como o selo "Escolhido" dos carros)
+     e textos de tamanho parecido entre as escolhas, pra nada pular de lugar ao trocar */
   SCREENS.options.items=[
-    {id:'opt:diff',label:'Dificuldade',icon:'gauge',name:'Dificuldade: '+(as?'Assistido':'Normal'),ok:'Trocar',
-      desc:as?'Mais folga: faixa verde maior, mais tempo pra reagir e batidas mais leves.':'O jogo como ele é.',
-      sub:'Medalhas e moedas valem igual nos dois.'},
-    {id:'opt:side',label:'Botões',icon:'hands',name:'Botões: '+SIDE_TXT[side],ok:'Trocar',
-      desc:{right:'Os dois botões juntos no canto direito.',left:'Os dois botões juntos no canto esquerdo.',split:'Um botão em cada canto.'}[side],
-      sub:'Vale pro tablet. A coluna da tela em cima de cada botão também aperta. No celular fica um em cada canto.'},
-    {id:'opt:gfx',label:'Gráficos',icon:'spark',name:'Gráficos: '+(gfx==='leve'?'Leve':'Automático'),ok:'Trocar',
-      desc:gfx==='leve'?'Menos resolução e sem brilhos: mais fluido.':'Fica mais leve sozinho se o jogo começar a pesar.'},
-    {id:'opt:vib',label:'Vibração',icon:'vib',name:'Testar vibração',ok:'Testar',
-      desc:'Toque em Testar: o aparelho deve vibrar.',sub:'Se não vibrar, veja Vibração nas configurações do aparelho.'}];
+    {id:'opt:diff',label:'Dificuldade',icon:'gauge',name:'Dificuldade',val:as?'assistido':'normal',
+      opts:[['normal','Padrão'],['assistido','Assistida']],
+      desc:as?'Faixa verde maior, mais tempo pra reagir e batidas mais leves.':'Faixa verde, tempo de reação e batidas como foram pensados.',
+      sub:'Medalhas e moedas valem igual nas duas.'},
+    {id:'opt:side',label:'Botões',icon:'hands',name:'Botões',val:side,
+      opts:[['right','Direita'],['left','Esquerda'],['split','Separados']],
+      desc:{right:'Os dois botões juntos no canto direito da tela.',left:'Os dois botões juntos no canto esquerdo da tela.',split:'Um botão em cada canto da tela, como no celular.'}[side],
+      sub:'Vale pro tablet. No celular fica um em cada canto.'},
+    {id:'opt:gfx',label:'Gráficos',icon:'spark',name:'Gráficos',val:gfx==='leve'?'leve':'auto',
+      opts:[['auto','Automático'],['leve','Leve']],
+      desc:gfx==='leve'?'Menos resolução e sem brilhos, pra rodar mais fluido.':'Fica mais leve sozinho se o jogo começar a pesar.',
+      sub:'O Leve ajuda em tablet e celular mais simples.'},
+    {id:'opt:vib',label:'Vibração',icon:'vib',name:'Vibração',ok:'Testar',
+      desc:'Toque em Testar: o aparelho deve vibrar agora.',sub:'Se não vibrar, use o Chrome e veja a Vibração do aparelho.'}];
   const c=curCar();
   SCREENS.shop.title='Oficina · '+c.name;
   SCREENS.shop.items=UPGRADES.map(u=>({id:'up:'+u.id,u,label:u.name,icon:u.icon,name:u.name,desc:u.desc}));
@@ -2897,12 +2923,15 @@ function layout(){
   titleEl.textContent=sc.title;
   if(it.u)coreEl.innerHTML=shopCore(it);
   else if(it.car){coreEl.innerHTML=carCore(it);drawPreview(it.car);}
+  else if(it.opts)coreEl.innerHTML='<h2>'+it.name+'</h2><div class="seg" role="radiogroup" aria-label="'+it.name+'">'+
+    it.opts.map(o=>'<button type="button" role="radio" data-v="'+o[0]+'" aria-checked="'+(o[0]===it.val)+'"'+(o[0]===it.val?' class="on"':'')+'>'+o[1]+'</button>').join('')+
+    '</div><p class="fix">'+it.desc+'</p>'+(it.sub?'<small class="sub fix">'+it.sub+'</small>':'');
   else coreEl.innerHTML='<h2'+(screen==='title'?' class="press"':'')+'>'+(screen==='title'&&document.documentElement.classList.contains('touch')?'Toque para começar':it.name)+'</h2><p>'+String(it.desc).replace('{moedas}',coinsTotal)+'</p>'+(it.sub?'<small class="sub">'+it.sub+'</small>':'')+keys;
   // botão de confirmar no centro (o próprio botão da roda continua funcionando)
   // Pista Livre: liga e desliga a troca de faixa assistida (fica guardado)
   if(screen==='modes'&&it.id==='livre'){const on=laneAssist();
     coreEl.insertAdjacentHTML('beforeend','<button type="button" class="tog" aria-pressed="'+on+'"><span class="sw"></span>Troca de faixa assistida<small>'+(on?'Um toque muda de faixa':'Segure pra virar, como no Direção')+'</small></button>');}
-  if(screen!=='title'&&!it.soon)coreEl.insertAdjacentHTML('beforeend','<button type="button" class="ok">'+(it.id==='resume'?'Continuar':it.ok||({modes:'Correr',cars:'Escolher',shop:'Comprar'}[screen]||'Entrar'))+'</button>');
+  if(screen!=='title'&&!it.soon&&!it.opts)coreEl.insertAdjacentHTML('beforeend','<button type="button" class="ok">'+(it.id==='resume'?'Continuar':it.ok||({modes:'Correr',cars:'Escolher',shop:'Comprar'}[screen]||'Entrar'))+'</button>');
 }
 function buy(u){
   const c=curCar(), l=level(c,u.id);
@@ -2928,10 +2957,9 @@ function confirm(){
     if(it.id==='options')return go('options');
   }
   if(screen==='options'){
-    if(it.id==='opt:diff'){save.diff=assist()?'normal':'assistido';saveGarage();showToast('Dificuldade: '+(assist()?'Assistido':'Normal'));}
-    else if(it.id==='opt:side'){const o=['right','left','split'];save.side=o[(o.indexOf(save.side||'right')+1)%3];saveGarage();applySide();showToast('Botões: '+SIDE_TXT[save.side]);}
-    else if(it.id==='opt:gfx'){save.gfx=save.gfx==='leve'?'auto':'leve';saveGarage();setGfx(save.gfx==='leve'?2:0);showToast(save.gfx==='leve'?'Gráficos leves':'Gráficos automáticos');}
-    else if(it.id==='opt:vib'){
+    // ↑ / Espaço no teclado: passa pra próxima escolha do toggle
+    if(it.opts){const i=it.opts.findIndex(o=>o[0]===it.val);setOpt(it.id,it.opts[(i+1)%it.opts.length][0]);return;}
+    if(it.id==='opt:vib'){
       // vibrate devolve false quando o navegador bloqueia (ou não tem vibração)
       let ok=false;try{ok=!!(navigator.vibrate&&navigator.vibrate([200,120,200]));}catch(e){}
       showToast(ok?'Vibrou? Se não, veja Vibração no aparelho':'Este navegador bloqueou a vibração');
@@ -3053,8 +3081,9 @@ const tSnd=document.getElementById('tSnd');
 let isTouch=false, touchKey='';
 function setTouch(on){if(on===isTouch)return;isTouch=on;document.documentElement.classList.toggle('touch',on);syncTouch();if(!menuEl.hidden)layout();}
 // na tela inicial, tocar no meio da roda também começa
-coreEl.addEventListener('click',e=>{if(menuEl.hidden)return;if(e.target.closest('.tog')){toggleAssist();return;}if(screen==='title'||e.target.closest('.ok'))confirm();});
-function toggleAssist(){if(assist()){sfx.move();showToastNow('No Assistido a troca de faixa assistida fica sempre ligada');return;}save.assist=save.assist===false;saveGarage();sfx.move();layout();showToastNow(save.assist?'Troca de faixa assistida ligada':'Troca de faixa assistida desligada');}
+coreEl.addEventListener('click',e=>{if(menuEl.hidden)return;if(e.target.closest('.tog')){toggleAssist();return;}
+  const sb=e.target.closest('.seg button');if(sb){const it=SCREENS[screen].items[sel];if(it&&it.opts&&sb.dataset.v!==it.val)setOpt(it.id,sb.dataset.v);return;}if(screen==='title'||e.target.closest('.ok'))confirm();});
+function toggleAssist(){if(assist()){sfx.move();showToastNow('Na dificuldade assistida a troca de faixa fica sempre ligada');return;}save.assist=save.assist===false;saveGarage();sfx.move();layout();showToastNow(save.assist?'Troca de faixa assistida ligada':'Troca de faixa assistida desligada');}
 try{if(matchMedia('(pointer: coarse)').matches)setTouch(true);}catch(e){}
 window.addEventListener('pointerdown',e=>{if(e.pointerType==='touch')setTouch(true);},true);
 function sndIcon(){tSnd.innerHTML=muted
