@@ -342,9 +342,12 @@ html .chip.roll svg{animation:rollspin .14s ease-out;width:34px;height:34px}
 .rollbox b{position:absolute;bottom:100%;margin-bottom:6px;white-space:nowrap;font-family:var(--font-display);font-weight:400;font-size:17px;color:var(--ink);
   text-shadow:0 2px 0 var(--deep),0 0 10px rgba(0,0,0,.6)}
 .rollbox.pick{animation:rbpick .7s ease-out forwards}
+.rollbox[data-s="l"] b{right:0}.rollbox[data-s="r"] b{left:0}.rollbox[data-l="d"] b{bottom:auto;top:100%;margin:6px 0 0} /* ao lado do carro: o nome sai pra fora, longe do carro */
 @keyframes rbfloat{0%,100%{translate:0 0}50%{translate:0 -5px}}
 @keyframes rbpick{0%{transform:translate(-50%,-100%) scale(1)}18%{transform:translate(-50%,-100%) scale(1.25)}36%{transform:translate(-50%,-100%) scale(1);opacity:1}
   72%{opacity:1}100%{transform:translate(-50%,-112%) scale(.92);opacity:0}}
+/* celular estreito: caixa menor, pra caber ao lado do carro sem encostar na barra de cima nem nos botões */
+@media (max-width:420px){.rollbox{--rb:54px;border-radius:14px}.rollbox b{font-size:15px}}
 @media (min-width:600px) and (min-height:600px){.rollbox{--rb:84px;border-radius:20px}.rollbox b{font-size:21px}}
 @media (prefers-reduced-motion: reduce){.rollbox{animation:none}.rollbox.tick svg{animation:none}.rollbox.pick{animation:rbfade .7s ease-out forwards}}
 @keyframes rbfade{0%,60%{opacity:1}100%{opacity:0}}
@@ -2782,18 +2785,25 @@ function hudObstacles(){
   return out;
 }
 const hit=(a,b,m)=>a.x<b.x+b.w+m&&b.x<a.x+a.w+m&&a.y<b.y+b.h+m&&b.y<a.y+a.h+m;
-// caixa do sorteio: em cima da pilha do carro; se não couber (celular deitado), ao lado do carro, onde estiver livre
+// caixa do sorteio: ao lado do carro, no mesmo lado da pílula do item (esquerda no toque, direita no PC), pra não tapar
+// a pista à frente (buracos e itens). O nome sai pra fora, longe do carro, em cima ou embaixo da caixa. Tenta alturas e
+// distâncias diferentes desse lado; só se nada couber vai pro outro lado e, por último, em cima do carro
 function placeRollBox(){
-  const s=rollBox.offsetWidth||64, nh=30, lw=Math.max(s,120), w=carW(), by=carBY(), obs=hudObstacles(), up=obs[1].y;
-  const cand=[{cx:W/2,bot:up-8},{cx:W/2+w/2+16+s/2,bot:by-w*0.3},{cx:W/2-w/2-16-s/2,bot:by-w*0.3}];
+  const s=rollBox.offsetWidth||64, nh=30, lw=Math.round(s*1.45), w=carW(), by=carBY(), obs=hudObstacles(), up=obs[1].y;
+  const pref=isTouch?-1:1, cand=[];
+  for(const sd of [pref,-pref])for(const off of [0,40])for(const k of [0.3,0.55,0.8,0.05])for(const lp of ['u','d'])
+    cand.push({sd,lp,cx:W/2+sd*(w/2+16+off+s/2),bot:by-w*k});
+  cand.push({sd:0,lp:'u',cx:W/2,bot:up-8});
   let best=null,bestA=1e9;
   for(const c of cand){
-    const box={x:c.cx-s/2,y:c.bot-s,w:s,h:s}, lbl={x:c.cx-lw/2,y:c.bot-s-nh,w:lw,h:nh};
-    if(lbl.y<4||lbl.x<4||lbl.x+lw>W-4)continue;
+    const lx=c.sd<0?c.cx+s/2-lw:c.sd>0?c.cx-s/2:c.cx-lw/2;
+    const box={x:c.cx-s/2,y:c.bot-s,w:s,h:s}, lbl={x:lx,y:c.lp==='u'?c.bot-s-nh:c.bot,w:lw,h:nh};
+    if(lbl.y<4||lbl.y+nh>H-4||lbl.x<4||lbl.x+lw>W-4||box.x<4||box.x+s>W-4)continue;
     let a=0;for(const o of obs)for(const r of [box,lbl])if(hit(r,o,6))a+=1;
     if(a<bestA){bestA=a;best=c;}if(!a)break;
   }
-  best=best||cand[0];rollBox.style.left=Math.round(best.cx)+'px';rollBox.style.top=Math.round(best.bot)+'px';
+  best=best||cand[cand.length-1];rollBox.dataset.s=best.sd<0?'l':best.sd>0?'r':'';rollBox.dataset.l=best.lp;
+  rollBox.style.left=Math.round(best.cx)+'px';rollBox.style.top=Math.round(best.bot)+'px';
 }
 function updateRaceHud(){
   if(state==='menu'){document.getElementById('itemTag').hidden=true;hudKey='';return;}
