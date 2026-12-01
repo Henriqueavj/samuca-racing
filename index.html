@@ -124,9 +124,12 @@ kbd{
   padding-top:calc(20px + env(safe-area-inset-top,0px));
   padding-left:max(20px, env(safe-area-inset-left,0px));
   padding-right:max(20px, env(safe-area-inset-right,0px));
-  display:flex;justify-content:space-between;align-items:flex-start;gap:16px
+  display:flex;justify-content:center;align-items:flex-start;gap:16px;pointer-events:none
 }
+/* logo centralizado e maior; se a tela for baixa e ele chegar perto do título ou da roda, fitLogo() diminui e/ou passa pra esquerda */
+.top.left{justify-content:flex-start}
 .brand{display:flex;flex-direction:column;gap:2px}
+.brand b.logo{font-size:var(--logo,clamp(40px,7vw,64px))}
 .brand b{font-family:var(--font-display);font-weight:400;font-size:clamp(28px,5vw,44px);letter-spacing:.06em;line-height:1}
 .brand span{font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--ink-soft)}
 /* logo: SAMUCA na fonte da interface, pesada; embaixo, alinhado à direita e sobrepondo um pouco, "Racing" manuscrito em menta, inclinado */
@@ -229,6 +232,13 @@ kbd{
   display:flex;justify-content:center;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--ink-soft)
 }
 .foot span{display:flex;align-items:center;gap:6px}
+/* moedas guardadas: status no canto de baixo, à direita (mesma pílula das moedas da corrida, em dourado, sem palavra) */
+.wallet-pill{position:absolute;right:max(16px, env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));
+  display:flex;align-items:center;gap:6px;padding:5px 14px 5px 9px;border-radius:999px;background:var(--glass);color:var(--car);
+  border:1px solid color-mix(in srgb,var(--car) 40%,transparent);box-shadow:0 8px 24px rgba(0,0,0,.25);pointer-events:none}
+.wallet-pill svg{width:20px;height:20px}
+.wallet-pill strong{font:700 18px/1 var(--font-ui);font-variant-numeric:tabular-nums}
+@media (min-width:600px) and (min-height:600px){.wallet-pill svg{width:24px;height:24px}.wallet-pill strong{font-size:21px}}
 /* celular em pé: roda com botões menores e miolo mais compacto */
 @media (max-width:559px){
   .menu{--ball:48px}
@@ -571,6 +581,10 @@ html.touch .toast{top:calc(92px + env(safe-area-inset-top,0px))}
     <div class="core" id="core" aria-live="polite"></div>
   </div>
   <div class="foot" id="foot"></div>
+  <div class="wallet-pill" id="walletPill" aria-label="Moedas guardadas" title="Moedas guardadas">
+    <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.5" aria-hidden="true"><circle cx="24" cy="24" r="16"/><circle cx="24" cy="24" r="8"/></svg>
+    <strong id="walletNum">0</strong>
+  </div>
 </div>
 <div id="touch" hidden>
   <div class="half l" aria-hidden="true"></div><div class="half r" aria-hidden="true"></div>
@@ -2153,7 +2167,8 @@ function explodeCar(c){
   c.z=increase(c.z,trackLength*(0.4+Math.random()*0.2),trackLength);c.offset=LANES[Math.floor(Math.random()*3)];c.pd=undefined;c.cd=0;
   stats.booms++;sfx.boom();haptic('boom');cheer(stats.booms>1?'Bum! '+stats.booms+' carros':'Bum!',true,4);
 }
-function saveCoins(){try{localStorage.setItem('moedas',String(coinsTotal));}catch(e){}}
+function saveCoins(){try{localStorage.setItem('moedas',String(coinsTotal));}catch(e){}showWallet();}
+function showWallet(){const n=document.getElementById('walletNum');if(n)n.textContent=coinsTotal;}
 function updateCoinsHud(bump){
   document.getElementById('coinRace').textContent=raceCoins;
   const lv=mode==='livre', nx=medals().find(m=>m.n>(lv?livreKm:raceCoins));
@@ -3079,6 +3094,7 @@ function layout(){
     const x=R*Math.sin(a), y=-R*Math.cos(a), on=i===sel;
     b.classList.toggle('sel',on);
     b.style.transform='translate(-50%,-50%) translate('+x.toFixed(1)+'px,'+y.toFixed(1)+'px) scale('+(on?1:0.78)+')';
+    b._x=x;b._y=y;b._s=on?1:0.78; // posição final (fitLogo usa sem esperar a animação)
     // do 3º vizinho em diante: bem apagado, mas sólido (sem transparência, a linha da roda não aparece atrás); muito longe some
     const far=Math.abs(i-sel);b.style.opacity=far>4?0:1;b.classList.toggle('far',far>2);b.classList.toggle('dim',!on);
     b.tabIndex=on?0:-1;
@@ -3099,7 +3115,42 @@ function layout(){
   if(screen!=='title'&&!it.soon&&!it.opts)coreEl.insertAdjacentHTML('beforeend','<button type="button" class="ok">'+(it.id==='resume'?'Continuar':it.ok||({modes:'Correr',cars:'Escolher',shop:'Comprar'}[screen]||'Entrar'))+'</button>');
   // Voltar logo abaixo (só contorno, hierarquia menor): no tablet não tem Esc nem seta pra voltar
   if(sc.back)coreEl.insertAdjacentHTML('beforeend','<button type="button" class="bk">Voltar</button>');
+  showWallet();fitLogo();
 }
+// logo e moedas sem encostar em nada. O logo é medido contra o anel inteiro da roda (onde qualquer botão pode parar)
+// e contra o título mais largo das telas: assim o tamanho só muda quando a tela muda de tamanho, não ao girar a roda.
+const FIT_GAP=12;let fitHd={k:'',v:0};
+function boxOf(el){const r=el.getBoundingClientRect();return r.width&&r.height?{l:r.left,t:r.top,r:r.right,b:r.bottom}:null;}
+function hitsAny(a,list,g){return list.some(r=>r&&a.l<r.r+g&&a.r>r.l-g&&a.t<r.b+g&&a.b>r.t-g);}
+function fitLogo(){
+  if(menuEl.hidden)return;
+  const top=menuEl.querySelector('.top'), lg=top.querySelector('.logo'), rac=lg.querySelector('.rac');
+  top.classList.remove('left');lg.style.removeProperty('--logo');
+  const base=parseFloat(getComputedStyle(lg).fontSize), o=orbitEl.getBoundingClientRect(), R=radius();
+  // maior botão da roda (bola + nome) de todas as telas, medido uma vez por tamanho de tela
+  const key=innerWidth+'x'+innerHeight;
+  if(fitHd.k!==key){const m=document.createElement('span');m.className='item';m.style.cssText='visibility:hidden;transform:none';
+    m.innerHTML='<span class="ball"></span><span class="lbl"></span>';itemsEl.appendChild(m);let hd=0;
+    for(const k in SCREENS)for(const it of SCREENS[k].items){m.lastChild.textContent=it.label;hd=Math.max(hd,Math.hypot(m.offsetWidth,m.offsetHeight)/2);}
+    m.remove();fitHd={k:key,v:hd};}
+  const ringR=R+fitHd.v;
+  // título: o mais largo de todas as telas, no lugar dele
+  const cur=titleEl.textContent;let tw=0;for(const k in SCREENS){titleEl.textContent=SCREENS[k].title||'';tw=Math.max(tw,titleEl.offsetWidth);}
+  titleEl.textContent=cur;const tb=boxOf(titleEl)||{t:0,b:0};const title={l:innerWidth/2-tw/2,r:innerWidth/2+tw/2,t:tb.t,b:tb.b};
+  const hitsRing=u=>{const dx=Math.max(u.l-o.left,0,o.left-u.r),dy=Math.max(u.t-o.top,0,o.top-u.b);return Math.hypot(dx,dy)<ringR+FIT_GAP;};
+  // ordem: centralizado (grande → um pouco menor), depois à esquerda (grande → pequeno)
+  const tries=[[0,1],[0,.88],[0,.76],[1,1],[1,.88],[1,.76],[1,.64],[1,.54]];
+  for(const [left,k] of tries){
+    top.classList.toggle('left',!!left);lg.style.setProperty('--logo',(base*k).toFixed(1)+'px');
+    const a=boxOf(lg),c=boxOf(rac),u={l:Math.min(a.l,c.l),t:Math.min(a.t,c.t),r:Math.max(a.r,c.r),b:Math.max(a.b,c.b)};
+    if(!hitsAny(u,[title],FIT_GAP)&&!hitsRing(u))break;
+  }
+  // moedas: se a linha de teclas (PC) ou outra coisa chegar no canto, sobe a pílula
+  const wp=document.getElementById('walletPill');wp.style.bottom='';
+  const feet=[...footEl.children].map(boxOf), wb=boxOf(wp);
+  if(wb&&hitsAny(wb,feet,8)){const ft=Math.min(...feet.filter(Boolean).map(r=>r.t));wp.style.bottom=(innerHeight-ft+8)+'px';}
+}
+if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{fitHd.k='';if(!menuEl.hidden)layout();});
 function buy(u){
   const c=curCar(), l=level(c,u.id);
   if(l>=3){showToast('Já está no nível máximo');return;}
