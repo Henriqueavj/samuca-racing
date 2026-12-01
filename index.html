@@ -2768,7 +2768,7 @@ const SCREENS={
   shop:{title:'Oficina',back:'garage',items:[]}
 };
 const SIDE_TXT={right:'juntos à direita',left:'juntos à esquerda',split:'separados'};
-function applySide(){document.documentElement.dataset.side=save.side||'right';}
+function applySide(){document.documentElement.dataset.side=save.side||'right';placeHalves();}
 function unlockText(c){
   if(!carReady(c))return 'Carro misterioso. Ainda vai ser criado.';
   return 'Ganhe medalha de '+MEDAL_NAMES[c.unlock.medal]+' no modo '+MODE_NAMES[c.unlock.mode]+' pra liberar.';
@@ -3056,6 +3056,21 @@ function syncTouch(){
   touchEl.querySelector('[data-k=down]').style.display=autoGas()?'none':'';
   touchEl.querySelector('[data-k=up]').style.display=autoGas()?'none':'';
   tBack.hidden=!(isTouch&&!menuEl.hidden&&SCREENS[screen].back);
+  placeHalves();
+}
+/* tablet com botões juntos: as duas colunas de toque seguem a posição real dos botões. A divisa fica no meio do espaço
+   entre eles e cada coluna fica centrada no seu botão (a de fora vai até a borda da tela) */
+function placeHalves(){
+  const hl=touchEl.querySelector('.half.l'), hr=touchEl.querySelector('.half.r');
+  hl.style.left=hl.style.width=hr.style.left=hr.style.width=hr.style.right='';
+  const side=document.documentElement.dataset.side;
+  if(!isTouch||touchEl.hidden||side==='split'||!(innerWidth>=600&&innerHeight>=600))return;
+  const vis=[...touchEl.querySelectorAll('.pad [data-k]')].filter(b=>b.offsetParent).map(b=>b.getBoundingClientRect()).sort((p,q)=>p.left-q.left);
+  if(vis.length!==2)return;
+  const a=vis[0], b=vis[1], mid=(a.right+b.left)/2, pitch=b.left-a.left, Wd=innerWidth;
+  const l0=side==='left'?0:a.left+a.width/2-pitch/2, r1=side==='left'?b.left+b.width/2+pitch/2:Wd;
+  Object.assign(hl.style,{left:l0+'px',width:(mid-l0)+'px'});
+  Object.assign(hr.style,{left:mid+'px',right:'auto',width:(r1-mid)+'px'});
 }
 // cada botão segura a tecla enquanto o dedo estiver em cima (dá pra apertar dois ao mesmo tempo)
 touchEl.querySelectorAll('[data-k]').forEach(b=>{
@@ -3105,6 +3120,7 @@ function resize(){
   canvas.width=Math.round(W*DPR);canvas.height=Math.round(H*DPR);
   ctx.setTransform(DPR,0,0,DPR,0,0);
   buildBackground();
+  placeHalves();
 }
 window.addEventListener('resize',resize);
 
