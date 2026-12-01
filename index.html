@@ -313,12 +313,13 @@ html .chip.roll svg{animation:rollspin .14s ease-out;width:34px;height:34px}
 .pad button.gas{border-color:rgba(82,242,168,.6)}
 .pad button.brake{border-color:rgba(255,90,74,.6)}
 .pad button.brake.on{background:#ff5a4a;border-color:#ff5a4a}
-/* meia-tela no celular (2 botões): cada metade da tela vale como o botão daquele lado; a metade tocada acende em menta.
+/* meia-tela no celular (2 botões): cada metade da tela vale como o botão daquele lado; a metade tocada clareia de leve
+   (véu branco bem fraco, mais forte embaixo, perto do botão, e contorno fino), sem disputar atenção com a pista.
    No tablet (600x600 ou mais) os botões ficam juntos à direita, então a meia-tela não aparece */
 .half{position:absolute;top:0;bottom:0;width:50%;display:none;pointer-events:auto;touch-action:none;-webkit-tap-highlight-color:transparent;transition:background .12s}
 .half.l{left:0}.half.r{right:0}
 html.touch[data-pads="2"] .half{display:block}
-.half.on{background:rgba(82,242,168,.13);box-shadow:inset 0 0 0 3px rgba(82,242,168,.35)}
+.half.on{background:linear-gradient(to top,rgba(255,255,255,.10),rgba(255,255,255,.03) 60%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
 @media (min-width:600px) and (min-height:600px){.half{display:none!important}}
 /* pausar e som */
 .tbtn{position:absolute;top:calc(86px + env(safe-area-inset-top,0px));right:max(16px, env(safe-area-inset-right,0px));width:48px;height:48px;border-radius:50%;
