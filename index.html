@@ -186,6 +186,12 @@ kbd{
   color:var(--deep);background:radial-gradient(circle at 30% 30%,var(--mint),var(--green) 70%,var(--teal));box-shadow:0 8px 20px rgba(0,0,0,.35);cursor:pointer;-webkit-tap-highlight-color:transparent}
 .core .ok:active{transform:scale(.95)}
 .core .ok:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+/* Voltar: mesmo formato do botão verde, mas só com contorno (hierarquia menor) */
+.core .bk{margin-top:2px;border:1.5px solid color-mix(in srgb,var(--mint) 55%,transparent);border-radius:999px;padding:9px 22px;min-height:44px;background:transparent;
+  font:700 13px var(--font-ui);letter-spacing:.1em;text-transform:uppercase;color:var(--ink);cursor:pointer;-webkit-tap-highlight-color:transparent}
+.core .bk:active{transform:scale(.95);background:color-mix(in srgb,var(--mint) 12%,transparent)}
+.core .bk:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+@media (max-width:559px){.core .bk{padding:7px 16px;font-size:12px;min-height:40px}}
 /* chave liga/desliga no miolo (Pista Livre: troca de faixa assistida) */
 .core .tog{display:grid;grid-template-columns:auto 1fr;align-items:center;column-gap:10px;text-align:left;max-width:30ch;
   border:1px solid color-mix(in srgb,var(--mint) 35%,transparent);border-radius:14px;padding:8px 12px;background:color-mix(in srgb,var(--deep) 55%,transparent);
@@ -2932,6 +2938,8 @@ function layout(){
   if(screen==='modes'&&it.id==='livre'){const on=laneAssist();
     coreEl.insertAdjacentHTML('beforeend','<button type="button" class="tog" aria-pressed="'+on+'"><span class="sw"></span>Troca de faixa assistida<small>'+(on?'Um toque muda de faixa':'Segure pra virar, como no Direção')+'</small></button>');}
   if(screen!=='title'&&!it.soon&&!it.opts)coreEl.insertAdjacentHTML('beforeend','<button type="button" class="ok">'+(it.id==='resume'?'Continuar':it.ok||({modes:'Correr',cars:'Escolher',shop:'Comprar'}[screen]||'Entrar'))+'</button>');
+  // Voltar logo abaixo (só contorno, hierarquia menor): no tablet não tem Esc nem seta pra voltar
+  if(sc.back)coreEl.insertAdjacentHTML('beforeend','<button type="button" class="bk">Voltar</button>');
 }
 function buy(u){
   const c=curCar(), l=level(c,u.id);
@@ -3081,7 +3089,7 @@ const tSnd=document.getElementById('tSnd');
 let isTouch=false, touchKey='';
 function setTouch(on){if(on===isTouch)return;isTouch=on;document.documentElement.classList.toggle('touch',on);syncTouch();if(!menuEl.hidden)layout();}
 // na tela inicial, tocar no meio da roda também começa
-coreEl.addEventListener('click',e=>{if(menuEl.hidden)return;if(e.target.closest('.tog')){toggleAssist();return;}
+coreEl.addEventListener('click',e=>{if(menuEl.hidden)return;if(e.target.closest('.tog')){toggleAssist();return;}if(e.target.closest('.bk')){back();sfx.move();return;}
   const sb=e.target.closest('.seg button');if(sb){const it=SCREENS[screen].items[sel];if(it&&it.opts&&sb.dataset.v!==it.val)setOpt(it.id,sb.dataset.v);return;}if(screen==='title'||e.target.closest('.ok'))confirm();});
 function toggleAssist(){if(assist()){sfx.move();showToastNow('Na dificuldade assistida a troca de faixa fica sempre ligada');return;}save.assist=save.assist===false;saveGarage();sfx.move();layout();showToastNow(save.assist?'Troca de faixa assistida ligada':'Troca de faixa assistida desligada');}
 try{if(matchMedia('(pointer: coarse)').matches)setTouch(true);}catch(e){}
@@ -3102,7 +3110,7 @@ function syncTouch(){
   document.documentElement.dataset.pads=split?'2':'4';
   touchEl.querySelector('[data-k=down]').style.display=autoGas()?'none':'';
   touchEl.querySelector('[data-k=up]').style.display=autoGas()?'none':'';
-  tBack.hidden=!(isTouch&&!menuEl.hidden&&SCREENS[screen].back);
+  tBack.hidden=true; // o Voltar agora fica no miolo, embaixo do botão verde
   placeHalves();
 }
 /* tablet com botões juntos: as duas colunas de toque seguem a posição real dos botões. A divisa fica no meio do espaço
