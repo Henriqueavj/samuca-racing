@@ -321,6 +321,24 @@ html .chip.roll svg{animation:rollspin .14s ease-out;width:34px;height:34px}
 html.touch[data-pads="2"] .half{display:block}
 .half.on{background:linear-gradient(to top,rgba(255,255,255,.10),rgba(255,255,255,.03) 60%);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12)}
 @media (min-width:600px) and (min-height:600px){.half{display:none!important}}
+/* gráficos leves (qualidade automática ou Opções > Gráficos: Leve): sem desfoque de vidro, que pesa em cima da pista em movimento */
+html.lowfx *{-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+/* tablet (600x600 ou mais) com 2 botões: botões maiores e mais separados; a coluna da tela em cima de cada botão
+   também vale como o botão (área de toque grande). Opções > Botões escolhe o lado; "separados" fica igual ao celular */
+@media (min-width:600px) and (min-height:600px){
+  html.touch[data-pads="2"]{--tb:clamp(120px,22vmin,190px)}
+  html.touch[data-pads="2"] .pad.split{gap:40px}
+  html.touch[data-pads="2"]:not([data-side="split"]) .half{display:block!important;width:25%}
+  html.touch[data-pads="2"][data-side="right"] .half.l{left:50%}
+  html.touch[data-pads="2"][data-side="right"] .half.r{left:75%;right:auto}
+  html.touch[data-pads="2"][data-side="left"] .half.l{left:0}
+  html.touch[data-pads="2"][data-side="left"] .half.r{left:25%;right:auto}
+  html.touch[data-pads="2"][data-side="left"] .pad.split{left:max(16px, env(safe-area-inset-left,0px));right:auto;justify-content:flex-start}
+  html.touch[data-pads="2"][data-side="left"] .gauge{left:auto;right:max(16px, env(safe-area-inset-right,0px))}
+  html.touch[data-pads="2"][data-side="split"] .pad.split{left:max(16px, env(safe-area-inset-left,0px));justify-content:space-between}
+  html.touch[data-pads="2"][data-side="split"] .half{display:block!important}
+  html.touch[data-pads="2"][data-side="split"] .gauge{left:50%;transform:translateX(-50%)}
+}
 /* pausar e som */
 .tbtn{position:absolute;top:calc(86px + env(safe-area-inset-top,0px));right:max(16px, env(safe-area-inset-right,0px));width:48px;height:48px;border-radius:50%;
   border:1px solid rgba(255,255,255,.16);background:var(--glass);color:var(--ink);display:grid;place-items:center}
@@ -1646,6 +1664,7 @@ function applyItem(id){
 function cheerIcon(name,color){const el=document.getElementById('cheer'), s=document.createElement('span');s.className='ic';s.style.color=color;s.innerHTML=svg(name);el.prepend(s);}
 function protect(){if(!shield)return false;shield=false;shieldT=0;sfx.shield();haptic('shield');if(cheer('O escudo salvou!',true))cheerIcon('shield',ITEMS.escudo.color);return true;}
 /* vibração do celular: só nas coisas boas, curtinha, cada ação com seu "toque" (números = ms vibra, pausa, vibra...) */
+// durações em ms (testadas no celular pelo app do Claude: manter essa sensação)
 const HAPTIC={
   center:[10],            // ponteiro chegou bem no centro da meta (Velocidade)
   lock:[12],              // encaixou na faixa / no verde: um tique leve
@@ -2683,7 +2702,7 @@ function frame(now){
   try{frameBody(now);}catch(e){if(!frame.err){frame.err=1;console.error(e);}}
 }
 function frameBody(now){
-  const d=Math.min(0.25,(now-last)/1000);last=now;acc+=d;
+  const d=Math.min(0.25,(now-last)/1000);last=now;acc+=d;gfxTick(d);
   while(acc>=STEP){
     acc-=STEP;time+=STEP;
     if(state!=='menu'&&state!=='pause'){tickRace(STEP);update(STEP);}
@@ -2715,6 +2734,9 @@ const ICON={
   pad:'<path d="M10 22l14-11 14 11M10 32l14-11 14 11M10 42l14-11 14 11"/>',
   bomb:'<circle cx="21" cy="28" r="13"/><path d="M30 19l5-5M35 14l2-5M35 14l5 1M16 24a6 6 0 0 1 5-4"/>',
   clock:'<circle cx="24" cy="26" r="16"/><path d="M24 17v9l6 4M19 5h10"/>',
+  hands:'<circle cx="15" cy="30" r="8"/><circle cx="33" cy="30" r="8"/><path d="M8 12h32"/>',
+  spark:'<path d="M24 6v8M24 34v8M6 24h8M34 24h8M11 11l6 6M31 31l6 6M11 37l6-6M31 17l6-6"/>',
+  vib:'<rect x="17" y="8" width="14" height="32" rx="3"/><path d="M10 18v12M38 18v12M4 21v6M44 21v6"/>',
   mystery:'<rect x="7" y="21" width="34" height="13" rx="4"/><path d="M13 21l4-8h14l4 8M10 34v5M38 34v5"/><path d="M20.5 4.5a3.5 3.5 0 1 1 4.5 3.4c-1 .4-1 1.1-1 2.1"/>'
 };
 const svg=(name)=>'<svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICON[name]+'</svg>';
@@ -2731,7 +2753,8 @@ const SCREENS={
   main:{title:'Menu',items:[
     {id:'run',label:'Correr',icon:'flag',name:'Correr',desc:'Escolha o modo e vá pra pista.'},
     {id:'garage',label:'Garagem',icon:'garage',name:'Garagem',desc:'Você tem {moedas} moedas.',sub:'Troque de carro ou melhore na Oficina.'},
-    {id:'options',label:'Opções',icon:'gear',name:'Opções',desc:'Em breve.',soon:true}]},
+    {id:'options',label:'Opções',icon:'gear',name:'Opções',desc:'Botões, gráficos e vibração.'}]},
+  options:{title:'Opções',back:'main',items:[]},
   modes:{title:'Escolha o modo',back:'main',items:[
     {id:'direcao',label:'Direção',icon:'wheel',name:'Direção',desc:'Você vira, o carro acelera.',sub:'Siga a faixa brilhante nas curvas: mais turbo e mais moedas.',keys:['← →','A D']},
     {id:'velocidade',label:'Velocidade',icon:'gauge',name:'Velocidade',desc:'Você acelera, o carro vira.',sub:'Segure o ponteiro no verde. Quanto mais tempo, mais moedas.',keys:['↑ ↓','W S']},
@@ -2743,6 +2766,8 @@ const SCREENS={
   cars:{title:'Carros',back:'garage',items:[]},
   shop:{title:'Oficina',back:'garage',items:[]}
 };
+const SIDE_TXT={right:'juntos à direita',left:'juntos à esquerda',split:'separados'};
+function applySide(){document.documentElement.dataset.side=save.side||'right';}
 function unlockText(c){
   if(!carReady(c))return 'Carro misterioso. Ainda vai ser criado.';
   return 'Ganhe medalha de '+MEDAL_NAMES[c.unlock.medal]+' no modo '+MODE_NAMES[c.unlock.mode]+' pra liberar.';
@@ -2760,6 +2785,15 @@ function refreshDyn(){
     return {id:'car:'+c.id,car:c,label:ok?c.name:'?',icon:ok?'car':'mystery',soon:!ok,
       name:ok?c.name:'???',desc:ok?(on?'É com ele que você corre agora.':'Aperte ↑ pra correr com ele.')+giftText(c):unlockText(c)};
   });
+  const side=save.side||'right', gfx=save.gfx||'auto';
+  SCREENS.options.items=[
+    {id:'opt:side',label:'Botões',icon:'hands',name:'Botões: '+SIDE_TXT[side],ok:'Trocar',
+      desc:{right:'Os dois botões juntos no canto direito.',left:'Os dois botões juntos no canto esquerdo.',split:'Um botão em cada canto.'}[side],
+      sub:'Vale pro tablet. A coluna da tela em cima de cada botão também aperta. No celular fica um em cada canto.'},
+    {id:'opt:gfx',label:'Gráficos',icon:'spark',name:'Gráficos: '+(gfx==='leve'?'Leve':'Automático'),ok:'Trocar',
+      desc:gfx==='leve'?'Menos resolução e sem brilhos: mais fluido.':'Fica mais leve sozinho se o jogo começar a pesar.'},
+    {id:'opt:vib',label:'Vibração',icon:'vib',name:'Testar vibração',ok:'Testar',
+      desc:'Toque em Testar: o aparelho deve vibrar.',sub:'Se não vibrar, veja Vibração nas configurações do aparelho.'}];
   const c=curCar();
   SCREENS.shop.title='Oficina · '+c.name;
   SCREENS.shop.items=UPGRADES.map(u=>({id:'up:'+u.id,u,label:u.name,icon:u.icon,name:u.name,desc:u.desc}));
@@ -2850,7 +2884,7 @@ function layout(){
   // Pista Livre: liga e desliga a troca de faixa assistida (fica guardado)
   if(screen==='modes'&&it.id==='livre'){const on=save.assist!==false;
     coreEl.insertAdjacentHTML('beforeend','<button type="button" class="tog" aria-pressed="'+on+'"><span class="sw"></span>Troca de faixa assistida<small>'+(on?'Um toque muda de faixa':'Segure pra virar, como no Direção')+'</small></button>');}
-  if(screen!=='title'&&!it.soon)coreEl.insertAdjacentHTML('beforeend','<button type="button" class="ok">'+(it.id==='resume'?'Continuar':({modes:'Correr',cars:'Escolher',shop:'Comprar'}[screen]||'Entrar'))+'</button>');
+  if(screen!=='title'&&!it.soon)coreEl.insertAdjacentHTML('beforeend','<button type="button" class="ok">'+(it.id==='resume'?'Continuar':it.ok||({modes:'Correr',cars:'Escolher',shop:'Comprar'}[screen]||'Entrar'))+'</button>');
 }
 function buy(u){
   const c=curCar(), l=level(c,u.id);
@@ -2873,7 +2907,17 @@ function confirm(){
     if(it.id==='resume')return resumeFromMenu();
     if(it.id==='run')return go('modes');
     if(it.id==='garage')return go('garage');
-    return showToast('Opções chegam depois');
+    if(it.id==='options')return go('options');
+  }
+  if(screen==='options'){
+    if(it.id==='opt:side'){const o=['right','left','split'];save.side=o[(o.indexOf(save.side||'right')+1)%3];saveGarage();applySide();showToast('Botões: '+SIDE_TXT[save.side]);}
+    else if(it.id==='opt:gfx'){save.gfx=save.gfx==='leve'?'auto':'leve';saveGarage();setGfx(save.gfx==='leve'?2:0);showToast(save.gfx==='leve'?'Gráficos leves':'Gráficos automáticos');}
+    else if(it.id==='opt:vib'){
+      // vibrate devolve false quando o navegador bloqueia (ou não tem vibração)
+      let ok=false;try{ok=!!(navigator.vibrate&&navigator.vibrate([200,120,200]));}catch(e){}
+      showToast(ok?'Vibrou? Se não, veja Vibração no aparelho':'Este navegador bloqueou a vibração');
+    }
+    refreshDyn();layout();return;
   }
   if(screen==='modes')return startRace(it.id);
   if(screen==='garage')return go(it.id);
@@ -3053,7 +3097,7 @@ window.addEventListener('resize',()=>{if(!menuEl.hidden)layout();});
 buildScreen();
 
 function resize(){
-  DPR=Math.min(window.devicePixelRatio||1,2);
+  DPR=Math.min(window.devicePixelRatio||1,GFX_DPR[gfxQ]);
   // tamanho real da tela de jogo (antes usava a altura da janela, que no celular podia deixar uma faixa vazia embaixo)
   W=canvas.clientWidth||window.innerWidth;H=canvas.clientHeight||window.innerHeight;
   W=Math.max(1,W);H=Math.max(1,H); // a tela pode ter tamanho zero no instante em que o jogo carrega
@@ -3063,6 +3107,27 @@ function resize(){
 }
 window.addEventListener('resize',resize);
 
+/* qualidade automática: na corrida o jogo mede o próprio FPS a cada 3 s; se ficar abaixo de 48, desce um degrau
+   (0 = completo, 1 = resolução 1,5x sem brilhos nem desfoque, 2 = resolução 1x). Opções > Gráficos: Leve começa no 2 */
+const GFX_DPR=[2,1.5,1];
+let gfxQ=0, gfxN=0, gfxT=0;
+const shadowDesc=Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype,'shadowBlur');
+function setGfx(q){
+  q=Math.max(0,Math.min(2,q));if(q===gfxQ&&gfxQ!==0)return;gfxQ=q;
+  document.documentElement.classList.toggle('lowfx',q>0);
+  // sem brilhos: shadowBlur vira 0 sem mexer em cada desenho
+  if(q>0)Object.defineProperty(ctx,'shadowBlur',{configurable:true,get(){return 0;},set(){}});
+  else{try{delete ctx.shadowBlur;}catch(e){}}
+  resize();
+}
+function gfxTick(dt){
+  if(state!=='race'||save.gfx==='leve'||gfxQ>=2){gfxN=0;gfxT=0;return;}
+  gfxN++;gfxT+=dt;
+  if(gfxT>=3){const fps=gfxN/gfxT;gfxN=0;gfxT=0;if(fps<48)setGfx(gfxQ+1);}
+}
+
+if(save.gfx==='leve')gfxQ=2,document.documentElement.classList.add('lowfx');
+applySide();
 applyCar();buildRandomTrack(1);buildScenery();initLines();initClouds();initTraffic();resize();
 try{new ResizeObserver(()=>resize()).observe(canvas);}catch(e){}
 if(window.visualViewport)visualViewport.addEventListener('resize',resize);
