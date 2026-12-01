@@ -330,6 +330,24 @@ html .chip.roll svg{animation:rollspin .14s ease-out;width:34px;height:34px}
 .chip.roll small{display:none}
 @keyframes rollpop{0%{transform:scale(1.08)}100%{transform:scale(1)}}
 @keyframes rollspin{0%{transform:translateY(-40%);opacity:.2}100%{transform:none;opacity:1}}
+/* sorteio da caixa "?": um quadrado flutuando em cima do carro com os ícones trocando; ao escolher, pulsa com o nome embaixo e some,
+   e só então a pílula do item aparece no canto de baixo */
+.rollbox{position:fixed;left:50%;z-index:3;transform:translate(-50%,-100%);width:var(--rb,64px);aspect-ratio:1;display:grid;place-items:center;
+  border-radius:16px;background:var(--glass);border:2px solid var(--ic);color:var(--ic);pointer-events:none;
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--ic) 28%,transparent),0 10px 24px rgba(0,0,0,.35);
+  -webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);animation:rbfloat 1.1s ease-in-out infinite}
+.rollbox[hidden]{display:none}
+.rollbox svg{width:62%;height:62%}
+.rollbox.tick svg{animation:rollspin .14s ease-out}
+.rollbox b{position:absolute;top:100%;margin-top:6px;white-space:nowrap;font-family:var(--font-display);font-weight:400;font-size:17px;color:var(--ink);
+  text-shadow:0 2px 0 var(--deep),0 0 10px rgba(0,0,0,.6)}
+.rollbox.pick{animation:rbpick .7s ease-out forwards}
+@keyframes rbfloat{0%,100%{translate:0 0}50%{translate:0 -5px}}
+@keyframes rbpick{0%{transform:translate(-50%,-100%) scale(1)}18%{transform:translate(-50%,-100%) scale(1.25)}36%{transform:translate(-50%,-100%) scale(1);opacity:1}
+  72%{opacity:1}100%{transform:translate(-50%,-112%) scale(.92);opacity:0}}
+@media (min-width:600px) and (min-height:600px){.rollbox{--rb:84px;border-radius:20px}.rollbox b{font-size:21px}}
+@media (prefers-reduced-motion: reduce){.rollbox{animation:none}.rollbox.tick svg{animation:none}.rollbox.pick{animation:rbfade .7s ease-out forwards}}
+@keyframes rbfade{0%,60%{opacity:1}100%{opacity:0}}
 
 /* ---------- 6. tablet e celular: botões na tela ---------- */
 /* esquerda vira, direita acelera/freia; no Dupla cada um fica de um lado */
@@ -512,6 +530,7 @@ html.touch .toast{top:calc(92px + env(safe-area-inset-top,0px))}
   </div>
 </div>
 <div class="items" id="itemTag" hidden aria-live="polite"></div>
+<div class="rollbox" id="rollBox" hidden aria-live="polite"></div>
 <div class="gauge" id="gauge" hidden>
   <svg viewBox="0 0 140 140" aria-label="Velocímetro">
     <circle cx="70" cy="70" r="66" fill="var(--glass)"/>
@@ -1681,15 +1700,17 @@ function onCoin(o,prev){
   if(r===6){rowStreak++;haptic('row');if(mode!=='velocidade')nice('Fileira completa!',1,true);}
   // no Pista Livre as medalhas são em km (checadas no update), não em moedas
   const m=mode==='livre'?null:medals().find(md=>prev<md.n&&raceCoins>=md.n);
-  if(m){haptic('medal');cheer('Medalha de '+m.label+'!',true,8);}
+  if(m)medalCheer(m);
   else if(mode!=='velocidade'&&Math.floor(raceCoins/25)>Math.floor(prev/25))cheer(Math.floor(raceCoins/25)*25+' moedas!',true);
   updateCoinsHud(false);
 }
-function medalCheck(prev){const m=mode==='livre'?null:medals().find(md=>prev<md.n&&raceCoins>=md.n);if(m){haptic('medal');cheer('Medalha de '+m.label+'!',true,8);}updateCoinsHud(false);}
+function medalCheck(prev){const m=mode==='livre'?null:medals().find(md=>prev<md.n&&raceCoins>=md.n);if(m)medalCheer(m);updateCoinsHud(false);}
+// mensagem de medalha com o ícone da medalha na cor dela (bronze, prata, ouro), no mesmo padrão do ícone dos itens
+function medalCheer(m){haptic('medal');if(cheer('Medalha de '+m.label+'!',true,8))cheerIcon('medal',m.c);}
 const gateLabel=o=>o.kind==='min'?o.v+'+':'ATÉ '+o.v;
 /* sorteio da caixa "?" (como no Mario Kart e no Crash): os itens giram na pílula, cada vez mais devagar, e param no sorteado.
    O item só vale quando o sorteio para; o item anterior continua até lá. Pegar outra caixa durante o sorteio não faz nada. */
-let rollT=0, rollId='', rollShow=0, rollNextAt=0;
+let rollT=0, rollId='', rollShow=0, rollNextAt=0, rollOutT=0;   // rollOutT = tempo da caixa pulsando e sumindo depois da escolha
 // no Velocidade não tem caixas (o carro vira sozinho)
 function itemPool(){return mode==='velocidade'?[]:Object.keys(ITEMS);}
 function giveItem(){
@@ -1703,7 +1724,7 @@ function rollTick(){
   const done=1-rollT/ROLL;
   if(rollT<=rollNextAt){const pool=itemPool();rollShow=(rollShow+1)%pool.length;rollNextAt=rollT-(0.06+done*done*0.26);sfx.tick();}
 }
-function finishRoll(){rollT=0;applyItem(rollId);}
+function finishRoll(){rollT=0;rollOutT=0.7;applyItem(rollId);}
 function applyItem(id){
   const it=ITEMS[id];
   if(!it)return;
@@ -1714,7 +1735,7 @@ function applyItem(id){
   else if(id==='bomba')bombT=it.dur;
   else if(id==='escudo'){shield=true;shieldT=mode==='velocidade'?BAL.shield:it.dur;}
   stats.items++;
-  haptic('item');if(cheer(it.name+'!',true,3))cheerIcon(it.icon,it.color);
+  haptic('item'); // o nome aparece na caixa do sorteio, em cima do carro (sem mensagem a mais na tela)
   tip('item'+id,{ima:'Ímã: puxa as moedas por 10 segundos',bomba:'Bomba: por 8 segundos, joga bombas nos carros à frente',escudo:'Escudo: aguenta uma batida ou um buraco por 8 segundos'}[id]);
 }
 // ícone do item antes do texto da mensagem (o mesmo da pílula, na cor do item)
@@ -1957,11 +1978,11 @@ function tickRace(dt){
     // Pista Livre: o relógio conta pra cima (é o que faz a velocidade subir) e a distância vem da velocidade mostrada
     if(mode==='livre'){raceT+=dt;const kmPrev=livreKm;livreKm+=speed/maxSpeed*240*dt/3600;
       const mk=medals().find(md=>kmPrev<md.n&&livreKm>=md.n);
-      if(mk){haptic('medal');cheer('Medalha de '+mk.label+'!',true,8);updateCoinsHud(false);}
+      if(mk){medalCheer(mk);updateCoinsHud(false);}
       if(raceT>=livreNextCar){livreNextCar+=LIVRE.carEvery*(assist()?ASSIST.carEvery:1);if(traffic.length<LIVRE.maxCars)livreAddCar();}}
     else raceT-=dt;
     stats.cleanT+=dt;pumpTips();
-    if(rollT>0&&(rollT-=dt)<=0)finishRoll();else if(rollT>0)rollTick();
+    rollOutT=Math.max(0,rollOutT-dt);if(rollT>0&&(rollT-=dt)<=0)finishRoll();else if(rollT>0)rollTick();
     if(stats.cleanT>=stats.nextClean){if(mode!=='velocidade')cheer(stats.nextClean+' segundos sem bater!',true);stats.nextClean+=15;}
     if(raceT<=0&&mode!=='livre'){raceT=0;endRace();}
     updateTimer();
@@ -1988,7 +2009,7 @@ function showEnd(){
   let recKm=false;
   if(livre){recKm=livreKm>(save.bestKm||0)&&livreKm>=0.1;if(recKm){save.bestKm=Math.round(livreKm*10)/10;saveGarage();}set('endTitle',fmtKm(livreKm)+'!');}
   set('bestLbl',livre?'Recorde de distância':'Recorde de moedas');
-  set('endEye',livre?'Fim da corrida · '+fmtTime(raceT)+' na pista':'Fim da corrida · '+RACE_SECONDS+' segundos');
+  set('endEye',MODE_NAMES[mode]+' · '+(livre?'Fim da corrida · '+fmtTime(raceT)+' na pista':'Fim da corrida · '+RACE_SECONDS+' segundos'));
   let got=null;
   medals().forEach((m,i)=>{const el=document.getElementById('md'+i),ok=score>=m.n;el.querySelector('i').textContent=m.n;el.classList.toggle('got',ok);el.style.setProperty('--mc',m.c);if(ok)got=m;});
   if(got)set('endTitle',(livre?fmtKm(livreKm)+' · ':'')+'Medalha de '+got.label+'!');
@@ -2725,12 +2746,24 @@ function render(){
 let hudKey='';
 const bandEl=document.getElementById('band');
 function arcU(v){return 245*Math.min(1,(v/maxSpeed*240)/300);}
+const rollBox=document.getElementById('rollBox');let rbShown='';
+function rollBoxUpdate(){
+  const on=state==='race'&&(rollT>0||rollOutT>0)&&!!ITEMS[rollId];
+  if(!on){if(!rollBox.hidden){rollBox.hidden=true;rbShown='';}return;}
+  const pool=itemPool(), picked=rollT<=0, id=picked?rollId:(pool[rollShow%pool.length]||rollId), it=ITEMS[id];
+  const k=id+'|'+picked;
+  if(k!==rbShown){rbShown=k;rollBox.hidden=false;rollBox.style.setProperty('--ic',it.color);
+    rollBox.innerHTML=svg(it.icon)+(picked?'<b>'+it.name+'!</b>':'');
+    rollBox.classList.remove('tick','pick');void rollBox.offsetWidth;rollBox.classList.add(picked?'pick':'tick');}
+  rollBox.style.top=Math.round(carBY()-carW()*1.12)+'px';
+}
 function updateRaceHud(){
   if(state==='menu'){document.getElementById('itemTag').hidden=true;hudKey='';return;}
   const drives=!autoGas(), kmh=speed/maxSpeed*240, race=state==='race';
   const x2=race&&drives&&kmh>=200;
   const chips=[];
-  if(race&&rollT>0){const pool=itemPool(), id=pool[rollShow%pool.length]||rollId;chips.push(['roll:'+ITEMS[id].icon,'Sorteando…','',1-rollT/ROLL,ITEMS[id].color]);}
+  rollBoxUpdate();
+  if(race&&(rollT>0||rollOutT>0)){/* sorteando: a caixa fica em cima do carro; a pílula do item só entra depois que ela some */}
   else if(race){
     if(shield){const sd=mode==='velocidade'?BAL.shield:ITEMS.escudo.dur;chips.push(['shield','Escudo',(mode==='velocidade'?'segura o ritmo':'aguenta 1 batida')+' · '+Math.ceil(shieldT)+'s',Math.round(shieldT/sd*20)/20,ITEMS.escudo.color]);}
     if(magT>0)chips.push(['magnet','Ímã','puxa moedas · '+Math.ceil(magT)+'s',Math.round(magT/(mode==='velocidade'?BAL.ima:ITEMS.ima.dur)*20)/20,ITEMS.ima.color]);
@@ -2780,6 +2813,7 @@ function frameBody(now){
 
 /* ---------- ícones (contorno) ---------- */
 const ICON={
+  medal:'<path d="M16 5l6 12M32 5l-6 12"/><circle cx="24" cy="30" r="12"/><circle cx="24" cy="30" r="5.5" fill="currentColor"/>',
   flag:'<path d="M12 42V8M12 8h24l-5 7 5 7H12"/>',
   garage:'<path d="M6 20 24 8l18 12v20H6zM14 40V27h20v13M14 33h20"/>',
   gear:'<circle cx="24" cy="24" r="6"/><circle cx="24" cy="24" r="15" stroke-dasharray="5 3.6"/>',
@@ -3053,7 +3087,7 @@ function startRace(m){
   placeObjects(Math.floor(Math.random()*1e9));resetLap();initTraffic();if(m==='velocidade'){const keep=traffic.filter((c,i)=>i%2===0);traffic.length=0;traffic.push(...keep);}for(const k in told)delete told[k];updateCoinsHud(false);
   Object.assign(stats,{hits:0,pass:0,dodge:0,top:0,clean:0,cleanT:0,nextClean:15,maxCheer:false,rows:{},ring:{},items:0,perfect:0,booms:0,gates:0,mult:1,bestSeq:0});seqN=0;
   boostT=0;slideOut=0;slideTold=false;yaw=0;yawV=0;aiLane=0;aiHold=0;aiVX=0;dirSkill=0.55;dirStreak=0;duoLim=0;duoHigh=false;duoSkill=0.55;duoStreak=0;duoTurbo=0;duoArcA=0;duoNextLim=0;duoEntry=false;balOn=false;balBroken=false;balHeld=0;balSeg=0;balOut=0;balPush=0;balLim=0;balCool=0;balV=0;balAct=false;balHigh=false;balGrace=0;balMult=1;curveBroke=false;curveT=0;goodT=0;curveDir=0;curveShow=0;wasGood=false;curveAge=0;
-  magT=0;bombT=0;shield=false;shieldT=0;rollT=0;tipQ.length=0;cheerUntil=-9;tipGapAt=0;booms.length=0;bombsFly.length=0;for(const c of traffic)c.targeted=false;
+  magT=0;bombT=0;shield=false;shieldT=0;rollT=0;rollOutT=0;tipQ.length=0;cheerUntil=-9;tipGapAt=0;booms.length=0;bombsFly.length=0;for(const c of traffic)c.targeted=false;
   lastSeg=-1;endShown=false;rowStreak=0;
   livreKm=0;livreNextCar=LIVRE.carEvery*(assist()?ASSIST.carEvery:1);livreLives=livreMax();livreLane=1;laneAt=-9;laneHeldL=laneHeldR=true;livreShown='';
   state='countdown';countT=3;raceT=m==='livre'?0:RACE_SECONDS;shownSec=-1;updateTimer();
