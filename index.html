@@ -1198,7 +1198,7 @@ function drawSprites(s){
     if(sp.type==='gate'){if(state!=='menu'&&!autoGas())drawGate(s,sp);continue;}
     if(sp.type==='hole'||sp.type==='pad'){
       if(s.p2.screen.y>=s.p1.screen.y||s.p1.screen.w<2)continue;
-      if(sp.type==='hole'){if(state==='menu'||holeOn(sp))drawHoleFlat(s,sp.offset);}
+      if(sp.type==='hole'){if(state==='menu'||holeOn(sp)){drawHoleFlat(s,sp.offset);if(!sp.hit)drawWorks(s,sp.offset);}}
       else if(sp.rank<padCount)drawPadFlat(s,sp.offset,sp.hit);
       continue;
     }
@@ -1234,10 +1234,39 @@ function flatPath(s,off,hw,pts){
   ctx.closePath();
 }
 const ELL=[];for(let i=0;i<20;i++){const t=i/20*Math.PI*2;ELL.push([Math.cos(t),Math.sin(t)]);}
+/* buraco de obra: miolo escuro com borda de terra clara (contraste com o asfalto), do tamanho da área que bate (0,22),
+   com altura mínima na tela (de longe não vira uma risca de 1 px) e sem sumir na névoa */
 function drawHoleFlat(s,off){
-  flatPath(s,off,0.17,ELL.map(([c,sn])=>[c,0.5+0.48*sn]));ctx.fillStyle='#6c7078';ctx.fill();
-  flatPath(s,off,0.17,ELL.map(([c,sn])=>[c*0.84,0.52+0.4*sn]));ctx.fillStyle='#2c3036';ctx.fill();
-  flatPath(s,off,0.17,ELL.map(([c,sn])=>[c*0.84,0.6+0.32*sn]));ctx.fillStyle='#1d2024';ctx.fill();
+  const a=s.p1.screen,b=s.p2.screen,ww=lerp(a.w,b.w,0.5),x=lerp(a.x,b.x,0.5)+ww*off,y=lerp(a.y,b.y,0.5);
+  const rx=ww*0.22, ry=Math.max((a.y-b.y)*0.5,rx*0.14,2);
+  ctx.save();ctx.globalAlpha=Math.max(ctx.globalAlpha,0.92);
+  ctx.beginPath();ctx.ellipse(x,y,rx,ry,0,0,Math.PI*2);ctx.fillStyle='#a8916a';ctx.fill();
+  ctx.beginPath();ctx.ellipse(x,y+ry*0.08,rx*0.84,ry*0.8,0,0,Math.PI*2);ctx.fillStyle='#16171b';ctx.fill();
+  ctx.restore();
+}
+/* "obra na pista": cavalete baixo listrado (laranja dos avisos e branco dos postes) logo atrás do buraco, na mesma faixa,
+   com a plaquinha de obra (losango laranja com uma pá no montinho de terra). Fica em pé, então aparece de longe.
+   Não bate em nada: só o buraco conta. Some quando o carro cai no buraco */
+function drawWorks(s,off){
+  const a=s.p2.screen, ww=a.w;if(ww<3)return;
+  const x=a.x+ww*off, y=a.y, bw=Math.max(5,ww*0.48), bh=bw*0.3, lg=Math.max(1,bw*0.05);
+  ctx.save();ctx.globalAlpha=Math.max(ctx.globalAlpha,0.92);
+  ctx.fillStyle='rgba(0,0,0,.22)';ctx.beginPath();ctx.ellipse(x,y,bw*0.55,Math.max(1,bh*0.12),0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#2a2c31';ctx.fillRect(x-bw*0.42,y-bh,lg,bh);ctx.fillRect(x+bw*0.42-lg,y-bh,lg,bh);
+  const ty=y-bh, th=Math.max(2,bh*0.42);
+  ctx.beginPath();ctx.rect(x-bw/2,ty,bw,th);ctx.fillStyle='#f4f4f0';ctx.fill();
+  if(bw>14){ctx.save();ctx.clip();ctx.fillStyle='#ffb347';const st=th*1.1;
+    for(let i=-2;i*st<bw+th;i+=2){ctx.beginPath();ctx.moveTo(x-bw/2+i*st,ty+th);ctx.lineTo(x-bw/2+i*st+th,ty);ctx.lineTo(x-bw/2+(i+1)*st+th,ty);ctx.lineTo(x-bw/2+(i+1)*st,ty+th);ctx.fill();}
+    ctx.restore();}else{ctx.fillStyle='#ffb347';ctx.fillRect(x-bw/2,ty,bw/2,th);}
+  const d=bh*0.95;
+  if(d>=6){const cy=ty-d*0.5;
+    ctx.beginPath();ctx.moveTo(x,cy-d*0.5);ctx.lineTo(x+d*0.5,cy);ctx.lineTo(x,cy+d*0.5);ctx.lineTo(x-d*0.5,cy);ctx.closePath();
+    ctx.fillStyle='#ffb347';ctx.fill();ctx.lineWidth=Math.max(1,d*0.06);ctx.strokeStyle='#15161a';ctx.stroke();
+    if(d>=16){ctx.fillStyle='#15161a';ctx.beginPath();ctx.ellipse(x+d*0.06,cy+d*0.2,d*0.2,d*0.08,0,Math.PI,0);ctx.fill();
+      ctx.lineWidth=Math.max(1,d*0.05);ctx.beginPath();ctx.moveTo(x-d*0.14,cy-d*0.22);ctx.lineTo(x+d*0.02,cy+d*0.06);ctx.stroke();
+      ctx.beginPath();ctx.moveTo(x+d*0.02,cy+d*0.06);ctx.lineTo(x+d*0.12,cy+d*0.04);ctx.lineTo(x+d*0.1,cy+d*0.16);ctx.lineTo(x-d*0.02,cy+d*0.14);ctx.closePath();ctx.fill();}
+  }
+  ctx.restore();
 }
 function drawPadFlat(s,off,used){
   flatPath(s,off,0.24,[[-1,0.02],[1,0.02],[1,0.98],[-1,0.98]]);ctx.fillStyle=used?'#4a4d55':'#20232a';ctx.fill();
