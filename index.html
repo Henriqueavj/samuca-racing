@@ -751,7 +751,7 @@ const BAL={upA:45,fall:85,brakeA:140,inertia:2.2,
   push:6,dist:15,lean:10,grow:0.35,cap:2.5,flipMin:1.2,flipMax:2.6,
   warn:0.8,loss:0.3,cool:1.2,grace:2.5,
   mile:8,coins:1,multMax:5,
-  prep:1.3,straight:200,high:245,move:36,moveDown:70,
+  prep:1.3,straight:200,high:245,move:36,moveDown:70,ease:35,far:200,
   arc0:80,arc1:300,center:0.25,
   shield:6,ima:6};
 /* ASSIST: nível "Assistido" (Opções > Dificuldade). Só dá mais folga; o Normal fica igual. Medalhas e moedas valem igual.
@@ -923,7 +923,7 @@ function placeObjects(seed){
 }
 
 /* ---------- estado ---------- */
-let W=0,H=0,DPR=1,VK=0,HX=0;
+let W=0,H=0,DPR=1,VK=0,HX=0,HZ=0;   // HZ = altura do horizonte na tela (no PC fica mais alto: mais pista à frente)
 let position=0, speed=0, playerX=0, steer=0, time=0;
 let skyOffset=0, hillOffset=0, treeLineOffset=0;
 let running=false;
@@ -1012,20 +1012,20 @@ function buildBackground(){
   };
 }
 function drawLayer(img,offset){
-  const lw=img.width, x=-Math.round(offset*lw), y=Math.round(H/2-img.height+2);
+  const lw=img.width, x=-Math.round(offset*lw), y=Math.round((HZ||H/2)-img.height+2);
   ctx.drawImage(img,x,y);ctx.drawImage(img,x+lw,y);
   if(x+lw<W)ctx.drawImage(img,x+lw*2,y);
 }
 function drawBackground(){
-  const sky=ctx.createLinearGradient(0,0,0,H/2);
+  const sky=ctx.createLinearGradient(0,0,0,HZ||H/2);
   sky.addColorStop(0,'#2c79d1');sky.addColorStop(0.6,'#7fb6ea');sky.addColorStop(1,'#d6e7f3');
-  ctx.fillStyle=sky;ctx.fillRect(0,0,W,H/2+2);
+  ctx.fillStyle=sky;ctx.fillRect(0,0,W,(HZ||H/2)+2);
   drawClouds();
   drawLayer(layers.mountains,skyOffset);
   drawLayer(layers.hills,hillOffset);
   drawLayer(layers.treeline,treeLineOffset);
   ctx.fillStyle=mix(GROUND.desert[0],COL.haze,0.75);
-  ctx.fillRect(0,H/2,W,H/2);
+  ctx.fillRect(0,HZ||H/2,W,H-(HZ||H/2));
 }
 
 /* ---------- projeção e desenho da pista ---------- */
@@ -1033,8 +1033,11 @@ function findSegment(z){return segments[Math.floor(z/segmentLength)%segments.len
 function project(p,camX,camY,camZ){
   p.camera.x=-camX;p.camera.y=p.world.y-camY;p.camera.z=p.world.z-camZ;
   p.screen.scale=cameraDepth/p.camera.z;
-  p.screen.x=Math.round(W/2+p.screen.scale*p.camera.x*(HX||W/2));
-  p.screen.y=Math.round(H/2-p.screen.scale*p.camera.y*(VK||H/2));
+  // fx/fy sem arredondar: os objetos usam essas (arredondar pro pixel fazia as placas pequenas de longe tremerem e piscarem)
+  p.screen.fx=W/2+p.screen.scale*p.camera.x*(HX||W/2);
+  p.screen.fy=(HZ||H/2)-p.screen.scale*p.camera.y*(VK||H/2);
+  p.screen.x=Math.round(p.screen.fx);
+  p.screen.y=Math.round(p.screen.fy);
   p.screen.w=Math.round(p.screen.scale*roadWidth*(HX||W/2));
 }
 function poly(x1,y1,x2,y2,x3,y3,x4,y4,color){
@@ -1179,9 +1182,13 @@ function drawPost(x,y,w,h){
   ctx.fillStyle='#f4f4f4';ctx.fillRect(x-w/2,y-h,w,h);
   ctx.fillStyle='#d94a3a';ctx.fillRect(x-w/2,y-h,w,h*0.22);
 }
+// placa de longe (pequena): só a placa e o poste, sem as setinhas finas que serrilhavam e piscavam;
+// as setas aparecem aos poucos (alfa) entre 12 e 22 px de largura
 function drawChevron(x,y,w,h,dir,col){
-  ctx.fillStyle='#3d3d3d';ctx.fillRect(x-w*0.04,y-h*0.5,w*0.08,h*0.5);
+  ctx.fillStyle='#3d3d3d';ctx.fillRect(x-Math.max(0.5,w*0.04),y-h*0.5,Math.max(1,w*0.08),h*0.5);
   ctx.fillStyle=col||'#ffc400';ctx.fillRect(x-w/2,y-h,w,h*0.55);
+  const fa=limit((w-12)/10,0,1);if(fa<=0)return;
+  const ga=ctx.globalAlpha;ctx.globalAlpha=ga*fa;
   ctx.fillStyle='#15161a';
   const cy=y-h*0.725, ah=h*0.2;
   for(let i=-1;i<=1;i++){
@@ -1191,16 +1198,21 @@ function drawChevron(x,y,w,h,dir,col){
     ctx.lineTo(cx-d-dir*w*0.08,cy+ah);ctx.lineTo(cx+d-dir*w*0.08,cy);ctx.lineTo(cx-d-dir*w*0.08,cy-ah);
     ctx.closePath();ctx.fill();
   }
+  ctx.globalAlpha=ga;
 }
 function drawBoard(x,y,w,h,text){
   ctx.fillStyle='#3d3d3d';
-  ctx.fillRect(x-w*0.35,y-h*0.45,w*0.05,h*0.45);ctx.fillRect(x+w*0.3,y-h*0.45,w*0.05,h*0.45);
+  ctx.fillRect(x-w*0.35,y-h*0.45,Math.max(1,w*0.05),h*0.45);ctx.fillRect(x+w*0.3,y-h*0.45,Math.max(1,w*0.05),h*0.45);
   ctx.fillStyle='#ffc400';ctx.fillRect(x-w/2,y-h,w,h*0.58);
-  if(h>14){
+  // texto entra aos poucos (antes aparecia de uma vez quando a placa passava de 14 px)
+  const ta=limit((h-16)/12,0,1);
+  if(ta>0){
+    const ga=ctx.globalAlpha;ctx.globalAlpha=ga*ta;
     ctx.fillStyle='#15161a';
     ctx.font=Math.round(h*0.22)+'px "Russo One", "Arial Black", sans-serif';
     ctx.textAlign='center';ctx.textBaseline='middle';
     ctx.fillText(text,x,y-h*0.71,w*0.9);
+    ctx.globalAlpha=ga;
   }
 }
 function drawSprites(s){
@@ -1216,10 +1228,11 @@ function drawSprites(s){
       else if(sp.rank<padCount)drawPadFlat(s,sp.offset,sp.hit);
       continue;
     }
-    const d=SPR[sp.type], k=sp.s||1;
+    // moedas um pouco maiores no celular e no tablet (só o desenho; a área de pegar é a mesma)
+    const d=SPR[sp.type], k=(sp.s||1)*(sp.type==='coin'&&isTouch?1.15:1);
     const w=d.w*k*sc*HX, h=d.h*k*sc*HX;
     if(w<1)continue;
-    const x=s.p1.screen.x+sc*(sp.offset+(sp.pull||0))*roadWidth*HX, y=s.p1.screen.y;
+    const x=s.p1.screen.fx+sc*(sp.offset+(sp.pull||0))*roadWidth*HX, y=s.p1.screen.fy;
     if(x+w<-W*0.1||x-w>W*1.1)continue;
     if(sp.type==='post'||sp.type==='marker')drawPost(x,y,w,h);
     else if(sp.type==='chevron')drawChevron(x,y,w,h,sp.dir,chevColor(sp));
@@ -1292,25 +1305,30 @@ function drawPadFlat(s,off,used){
 }
 // portão: arco atravessando a pista; a faixa fica verde quando a velocidade de agora vale o prêmio
 function drawGate(s,g){
-  const a=s.p1.screen, rw=a.w;if(rw<6||rw>W*0.95)return;
-  // quando o portão chega muito perto da câmera ele some suave (passa "por cima" do carro)
-  const near=limit((W*0.95-rw)/(W*0.35),0,1);
+  const a=s.p1.screen, rw=a.w;if(rw<4||rw>W*0.95)return;
+  // quando o portão chega muito perto da câmera ele some suave (passa "por cima" do carro); de longe ele entra suave (sem "pular")
+  const near=limit((W*0.95-rw)/(W*0.35),0,1)*limit((rw-4)/10,0,1);
   ctx.save();ctx.globalAlpha*=near;
   const h=rw*0.95, pw=Math.max(2,rw*0.05);
-  const xl=a.x-rw*1.12, xr=a.x+rw*1.12, y=a.y, top=y-h;
+  const xl=a.fx-rw*1.12, xr=a.fx+rw*1.12, y=a.fy, top=y-h;
   // Velocidade: o portão segue a meta do ponteiro (verde = na meta agora); nos outros modos, o número escrito
-  const vel=mode==='velocidade', vm=vel?velMeta():'';
+  const vel=mode==='velocidade', vm=vel?velMetaShown():'';
   const kmh=speed/maxSpeed*240, ok=g.hit?false:vel?vm==='hit':(g.kind==='min'?kmh>=g.v:kmh<=g.v);
   const col=g.hit?'#6b6f78':ok?'#52f2a8':vel?(vm==='out'?'#ff7a1a':'#ffc400'):(g.kind==='min'?'#ffc400':'#ff7a1a');
   ctx.fillStyle='#2a2c31';ctx.fillRect(xl-pw/2,top,pw,h);ctx.fillRect(xr-pw/2,top,pw,h);
   const bh=rw*0.26;
   ctx.fillStyle='#15161a';rr(xl-pw,top-bh*0.1,xr-xl+pw*2,bh,bh*0.2);ctx.fill();
   ctx.fillStyle=col;rr(xl,top,xr-xl,bh*0.8,bh*0.16);ctx.fill();
-  if(bh>8){
+  const tA=limit((bh-8)/8,0,1);
+  if(tA>0){
+    const ga=ctx.globalAlpha;ctx.globalAlpha=ga*tA;
     ctx.fillStyle='#15161a';ctx.font=Math.round(bh*0.6)+'px "Russo One", "Arial Black", sans-serif';
-    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(vel?'NA META':gateLabel(g)+' km/h',a.x,top+bh*0.42,(xr-xl)*0.9);
+    ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(vel?'NA META':gateLabel(g)+' km/h',a.fx,top+bh*0.42,(xr-xl)*0.9);
+    ctx.globalAlpha=ga;
   }
-  if(ok&&!reduceMotion){ctx.globalAlpha*=0.12+0.08*Math.sin(time*10);ctx.fillStyle='#52f2a8';ctx.fillRect(xl,top+bh*0.8,xr-xl,h-bh*0.8);}
+  // brilho verde por dentro: só perto (de longe o pulso parecia a placa piscando) e mais lento
+  const gN=limit((rw-W*0.15)/(W*0.15),0,1);
+  if(ok&&!reduceMotion&&gN>0){ctx.globalAlpha*=gN*(0.14+0.05*Math.sin(time*5));ctx.fillStyle='#52f2a8';ctx.fillRect(xl,top+bh*0.8,xr-xl,h-bh*0.8);}
   ctx.restore();
 }
 /* Velocidade: estado da meta agora, usado pelas setas das curvas e pelos portões (um critério só pra tudo).
@@ -1327,10 +1345,20 @@ function chevColor(sp){
   if(state!=='race'||autoGas()||mode==='dupla'||!sp.lim)return '#ffc400';
   // Velocidade: todas as placas seguem a meta de agora. Acertou (ponteiro no verde, ou passando dele no turbo) = verde;
   // saiu da meta = laranja (o mesmo do aviso no arco); antes de entrar na meta, ou na faixa alta fora de alcance = amarelo
-  if(mode==='velocidade'){const v=velMeta();return v==='hit'?'#52f2a8':v==='out'?'#ff7a1a':'#ffc400';}
+  if(mode==='velocidade'){const v=velMetaShown();return v==='hit'?'#52f2a8':v==='out'?'#ff7a1a':'#ffc400';}
   if(speed>sp.lim*bandHi())return '#ff5a4a';
   if(speed>=sp.lim*bandLo())return '#52f2a8';
   return '#ffc400';
+}
+// cor das placas e portões: só troca quando o estado novo dura 0,15 s (na beira da meta ela trocava a cada quadro e piscava).
+// Os pontos e o "portão na meta" continuam usando velMeta() na hora.
+let vmShown='wait', vmCand='', vmAt=0;
+function velMetaShown(){
+  const v=velMeta();
+  if(v===vmShown){vmCand='';return vmShown;}
+  if(v!==vmCand){vmCand=v;vmAt=time;}
+  else if(time-vmAt>=0.15){vmShown=v;vmCand='';}
+  return vmShown;
 }
 function drawBox(x,y,w,h){
   const k=reduceMotion?1:0.55+0.45*Math.abs(Math.cos(time*2.2));
@@ -1383,7 +1411,7 @@ function drawBoom(s,b){
 }
 // largura dos outros carros na mesma escala do carro do jogador: no celular em pé o carro fica mais alto na tela,
 // e com a largura fixa os outros chegavam perto parecendo minúsculos
-function trafficW(){const dy=carBY()-H/2;if(dy<=0)return 540;return limit(carW()*cameraHeight*(VK||H/2)/(dy*(HX||W/2)),540,1400);}
+function trafficW(){const dy=carBY()-(HZ||H/2);if(dy<=0)return 540;return limit(carW()*cameraHeight*(VK||H/2)/(dy*(HX||W/2)),540,1400);}
 function drawTrafficAt(s,c){
   const p=(c.z%segmentLength)/segmentLength;
   const sc=lerp(s.p1.screen.scale,s.p2.screen.scale,p);
@@ -1468,7 +1496,7 @@ function drawBombsFly(){
     const x=q(x0,cxp,tx,k), y=q(y0,cyp,ty,k);
     const r=lerp(w*0.075,Math.max(3,tw*0.12),k);
     // sombra no chão
-    const gy=lerp(by,c.seen>time-0.2?c.sy:H*0.5,k), gx=lerp(x0,tx,k);
+    const gy=lerp(by,c.seen>time-0.2?c.sy:(HZ||H/2),k), gx=lerp(x0,tx,k);
     ctx.fillStyle='rgba(0,0,0,.25)';ctx.beginPath();ctx.ellipse(gx,gy,r*1.2,r*0.35,0,0,Math.PI*2);ctx.fill();
     // rastro de faíscas
     b.trail.push([x,y,r]);if(b.trail.length>9)b.trail.shift();
@@ -1779,7 +1807,7 @@ function itemPool(){return mode==='velocidade'?[]:Object.keys(ITEMS);}
 function giveItem(){
   if(rollT>0)return;
   const pool=itemPool();if(!pool.length)return;
-  rollId=pool[Math.floor(Math.random()*pool.length)];rollT=ROLL;rollShow=Math.floor(Math.random()*pool.length);rollNextAt=ROLL;
+  rollId=pool[Math.floor(Math.random()*pool.length)];rollT=ROLL;rollRace=raceN;rollShow=Math.floor(Math.random()*pool.length);rollNextAt=ROLL;
   sfx.box();haptic('lock');
 }
 function rollTick(){
@@ -1787,7 +1815,9 @@ function rollTick(){
   const done=1-rollT/ROLL;
   if(rollT<=rollNextAt){const pool=itemPool();rollShow=(rollShow+1)%pool.length;rollNextAt=rollT-(0.06+done*done*0.26);sfx.tick();}
 }
-function finishRoll(){rollT=0;rollOutT=0.7;applyItem(rollId);}
+// trava: o item só vale na mesma corrida em que a caixa foi pega e com a corrida rolando (nunca aparece "do nada")
+let raceN=0, rollRace=-1;
+function finishRoll(){rollT=0;if(rollRace!==raceN||state!=='race'){rollOutT=0;return;}rollOutT=0.7;applyItem(rollId);}
 function applyItem(id){
   const it=ITEMS[id];
   if(!it)return;
@@ -1873,7 +1903,12 @@ function trackTarget(si){
   // portão 200+ por perto: faixa alta (Pé no fundo!)
   let gate=false;
   if(m<1.5)for(let i=-20;i<90&&!gate;i++){for(const o of segments[(si+i+n)%n].sprites)if(o.type==='gate'&&o.kind==='min'){gate=true;break;}}
-  const tgt=m>=1.5?curveLimit(m):(gate||m<0.6)?K*BAL.high:K*BAL.straight/0.91;
+  // reta: meta de 200 (o carro base chega a 240, então segurar o acelerador sai do verde); faixa alta só perto do portão 200+
+  let tgt=gate?K*BAL.high:K*BAL.straight/0.91;
+  // curva à frente: a meta desce em rampa suave (BAL.ease km/h por segundo) e chega no limite da curva bem na entrada,
+  // em vez de cair de uma vez 1,3 s antes (que obrigava a frear forte)
+  const v=Math.max(speed,maxSpeed*0.4), D=K*BAL.ease;
+  for(let i=0;i<BAL.far;i++){const c=Math.abs(segments[(si+i)%n].curve);if(c>=1.5)tgt=Math.min(tgt,curveLimit(c)+D*i*segmentLength/v);}
   return {tgt,gate};
 }
 // a meta sobe devagar (BAL.move km/h por s) e desce mais rápido (BAL.moveDown), pra acompanhar a curva que chega
@@ -1886,8 +1921,11 @@ function balance(dt,si){
   if(!balLim)balLim=tgt;
   // a faixa só anda com a pista, suave e com limite de velocidade; o turbo não mexe nela
   balLim=stepLim(balLim,tgt,dt);
-  const moving=Math.abs(tgt-balLim)>K*20, c=balLim*0.91, h=balLim*0.11;
+  // meta subindo (saída de curva): não pune quem ainda está abaixo, nem quem acelera até a meta nova; passar dela pune.
+  // meta descendo de repente: não pune quem ainda está acima. Antes, com a meta andando, nada era punido.
+  const rising=tgt-balLim>K*20, falling=balLim-tgt>K*20, moving=rising||falling, c=balLim*0.91, h=balLim*0.11;
   const inBand=speed>=balLim*bandLo()&&speed<=balLim*bandHi();
+  const okBand=inBand||(rising&&speed<=Math.max(balLim,tgt)*bandHi())||(falling&&speed>=balLim*bandLo());
   balE=(speed-c)/h;
   if(balBroken){if((balCool-=dt)<=0){balBroken=false;balOn=false;}return;}
   if(!balOn){
@@ -1902,7 +1940,8 @@ function balance(dt,si){
   // turbo: o ponteiro passa do verde à vontade; depois, tempo livre pra cair de volta (acaba assim que entra no verde)
   if(boostT>0)balGrace=BAL.grace;
   else if(balGrace>0)balGrace=inBand?0:balGrace-dt;
-  if(boostT>0||balGrace>0||moving||(balHigh&&speed<balLim*bandLo())){balOut=0;return;}
+  if(boostT>0||balGrace>0||(balHigh&&speed<balLim*bandLo())){balOut=0;return;}
+  if(moving){if(okBand)balOut=0;else if((balOut+=dt)>=balWarn())loseRhythm();return;}
   balHeld+=dt;balSeg+=dt*(balHigh?2:1);
   if(balSeg>=BAL.mile){
     balSeg=0;balMult=Math.min(BAL.multMax,balMult+1);stats.mult=Math.max(stats.mult||1,balMult);
@@ -1919,13 +1958,14 @@ function balance(dt,si){
   if(cen&&!balCen&&time-balCenAt>1.2){haptic('center');balCenAt=time;}
   balCen=cen;
   if(inBand)balOut=0;
-  else if((balOut+=dt)>=balWarn()){
-    // escudo: segura o ritmo e o multiplicador, e o ponteiro é puxado de volta pro verde
-    if(protect()){balOut=0;balGrace=1.5;return;}
-    balBroken=true;balCool=BAL.cool;balV=Math.min(balV,0);balAct=false;balOut=0;balSeg=0;balMult=1;if(curveT>0)curveBroke=true;
-    speed*=1-BAL.loss*hitK();hitT=0.35;sfx.hole();
-    if(seqN>=3){const n=seqN;seqN=0;updateCoinsHud(false);warnCheer('Perdeu o ritmo · sequência de '+n);}else{seqN=0;updateCoinsHud(false);warnCheer('Perdeu o ritmo!');}
-  }
+  else if((balOut+=dt)>=balWarn())loseRhythm();
+}
+function loseRhythm(){
+  // escudo: segura o ritmo e o multiplicador, e o ponteiro é puxado de volta pro verde
+  if(protect()){balOut=0;balGrace=1.5;return;}
+  balBroken=true;balCool=BAL.cool;balV=Math.min(balV,0);balAct=false;balOut=0;balSeg=0;balMult=1;if(curveT>0)curveBroke=true;
+  speed*=1-BAL.loss*hitK();hitT=0.35;sfx.hole();
+  if(seqN>=3){const n=seqN;seqN=0;updateCoinsHud(false);warnCheer('Perdeu o ritmo · sequência de '+n);}else{seqN=0;updateCoinsHud(false);warnCheer('Perdeu o ritmo!');}
 }
 // Dupla: alvo de velocidade igual ao do Velocidade (200 km/h nas retas, desce antes das curvas, faixa alta perto do portão 200+),
 // andando no máximo BAL.move km/h por segundo e se preparando uns 2 s antes
@@ -2490,7 +2530,7 @@ function drawSpeedLines(){
   drawWind(sp);
   if(sp<0.55)return;
   const k=Math.min(1.3,(sp-0.55)/0.45);
-  const cx=W/2, cy=H/2, R=Math.hypot(W,H)*0.6;
+  const cx=W/2, cy=HZ||H/2, R=Math.hypot(W,H)*0.6;
   const tb=boostT>0&&state==='race';
   ctx.strokeStyle=tb?'rgba(82,242,168,'+(0.6*k).toFixed(3)+')':'rgba(70,76,86,'+(0.35*k).toFixed(3)+')';
   ctx.lineWidth=Math.max(1.5,W*0.0025);ctx.lineCap='round';
@@ -2763,6 +2803,10 @@ function update(dt){
    perto da velocidade máxima e nas batidas. Pista, carro e arco mexem juntos; céu, vento e placar ficam parados.
    Com "reduzir movimento" ligado no aparelho, nada disso acontece. */
 const CAM={open:0.06,turbo:0.025,shakeTop:0.0012,shakeHit:0.003};
+/* PC (sem toque, tela deitada): horizonte mais alto (40% da altura em vez de 50%). O carro fica no mesmo lugar e a pista
+   ocupa mais da tela, como uma câmera um pouco mais alta: dá pra ver o caminho mais à frente. Celular e tablet não mudam. */
+const CAMPC={horizon:0.4};
+const pcCam=()=>!isTouch&&W>=H;
 let camZoom=1, camSX=0, camSY=0;
 function camUpdate(){
   const sp=speed/maxSpeed, run=state==='race'||state==='finish'||state==='countdown';
@@ -2771,11 +2815,12 @@ function camUpdate(){
   const a=(reduceMotion||!run)?0:Math.max(0,(sp-0.75)/0.25)*CAM.shakeTop*W+Math.max(0,hitT)/0.35*CAM.shakeHit*W;
   camSX=(Math.sin(time*53)+Math.sin(time*31.7))*0.5*a;camSY=(Math.sin(time*47.3)+Math.sin(time*23.1))*0.35*a;
 }
-function camOn(){ctx.save();ctx.translate(W/2+camSX,VK+camSY);ctx.scale(camZoom,camZoom);ctx.translate(-W/2,-VK);}
+function camOn(){ctx.save();const py=pcCam()?HZ:VK;ctx.translate(W/2+camSX,py+camSY);ctx.scale(camZoom,camZoom);ctx.translate(-W/2,-py);}
 function render(){
   // no celular em pé o carro fica acima dos botões: a perspectiva da pista acompanha a posição dele,
   // senão o chão embaixo do carro fica gigante e vira uma faixa cinza lisa
-  VK=portraitTouch()?Math.max(H*0.2,carBY()-H/2):H/2;
+  HZ=pcCam()?Math.round(H*CAMPC.horizon):H/2;
+  VK=portraitTouch()?Math.max(H*0.2,carBY()-H/2):H-HZ;
   // e a pista fica mais estreita na horizontal: na altura do carro ela tinha o dobro da largura da tela
   HX=portraitTouch()?W*0.275:W/2;
   const baseSegment=findSegment(position);
@@ -3232,7 +3277,7 @@ function startRace(m){
   placeObjects(Math.floor(Math.random()*1e9));resetLap();initTraffic();if(m==='velocidade'){const keep=traffic.filter((c,i)=>i%2===0);traffic.length=0;traffic.push(...keep);}for(const k in told)delete told[k];updateCoinsHud(false);
   Object.assign(stats,{hits:0,pass:0,dodge:0,top:0,clean:0,cleanT:0,nextClean:15,maxCheer:false,rows:{},ring:{},items:0,perfect:0,booms:0,gates:0,mult:1,bestSeq:0});seqN=0;
   boostT=0;slideOut=0;slideTold=false;yaw=0;yawV=0;aiLane=0;aiHold=0;aiVX=0;dirSkill=0.55;dirStreak=0;duoLim=0;duoHigh=false;duoSkill=0.55;duoStreak=0;duoTurbo=0;duoArcA=0;duoNextLim=0;duoEntry=false;balOn=false;balBroken=false;balHeld=0;balSeg=0;balOut=0;balPush=0;balLim=0;balCool=0;balV=0;balAct=false;balHigh=false;balGrace=0;balMult=1;curveBroke=false;curveT=0;goodT=0;curveDir=0;curveShow=0;wasGood=false;curveAge=0;
-  magT=0;bombT=0;shield=false;shieldT=0;rollT=0;rollOutT=0;tipQ.length=0;cheerUntil=-9;tipGapAt=0;booms.length=0;bombsFly.length=0;for(const c of traffic)c.targeted=false;
+  magT=0;bombT=0;shield=false;shieldT=0;rollT=0;rollOutT=0;raceN++;tipQ.length=0;cheerUntil=-9;tipGapAt=0;booms.length=0;bombsFly.length=0;for(const c of traffic)c.targeted=false;
   lastSeg=-1;endShown=false;rowStreak=0;
   livreKm=0;livreNextCar=LIVRE.carEvery*(assist()?ASSIST.carEvery:1);livreLives=livreMax();livreLane=1;laneAt=-9;laneHeldL=laneHeldR=true;livreShown='';
   state='countdown';countT=3;raceT=m==='livre'?0:RACE_SECONDS;shownSec=-1;updateTimer();
