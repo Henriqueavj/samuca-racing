@@ -238,7 +238,10 @@ kbd{
   border:1px solid color-mix(in srgb,var(--car) 40%,transparent);box-shadow:0 8px 24px rgba(0,0,0,.25);pointer-events:none}
 .wallet-pill svg{width:20px;height:20px}
 .wallet-pill strong{font:700 18px/1 var(--font-ui);font-variant-numeric:tabular-nums}
-@media (min-width:600px) and (min-height:600px){.wallet-pill svg{width:24px;height:24px}.wallet-pill strong{font-size:21px}}
+@media (min-width:600px) and (min-height:600px){.wallet-pill svg{width:24px;height:24px}.wallet-pill strong{font-size:21px}
+  /* tablet (toque): no canto de cima, à direita (ideia do Samuca). Embaixo a mão que segura o tablet cobria o número;
+     em cima fica no mesmo lugar das moedas da corrida. No PC e no celular continua embaixo */
+  html.touch .wallet-pill{top:calc(20px + env(safe-area-inset-top,0px));bottom:auto}}
 /* celular em pé: roda com botões menores e miolo mais compacto */
 @media (max-width:559px){
   .menu{--ball:48px}
@@ -3183,12 +3186,15 @@ function fitLogo(){
   const cur=titleEl.textContent;let tw=0;for(const k in SCREENS){titleEl.textContent=SCREENS[k].title||'';tw=Math.max(tw,titleEl.offsetWidth);}
   titleEl.textContent=cur;const tb=boxOf(titleEl)||{t:0,b:0};const title={l:innerWidth/2-tw/2,r:innerWidth/2+tw/2,t:tb.t,b:tb.b};
   const hitsRing=u=>{const dx=Math.max(u.l-o.left,0,o.left-u.r),dy=Math.max(u.t-o.top,0,o.top-u.b);return Math.hypot(dx,dy)<ringR+FIT_GAP;};
+  // pílula das moedas (no tablet fica em cima, à direita): o logo também não encosta nela; reserva largura pra até 6 dígitos
+  const wpEl=document.getElementById('walletPill');wpEl.style.bottom='';
+  const wq=boxOf(wpEl), wpBox=wq&&{l:Math.min(wq.l,wq.r-140),t:wq.t,r:wq.r,b:wq.b};
   // ordem: centralizado (grande → um pouco menor), depois à esquerda (grande → pequeno)
   const tries=[[0,1],[0,.88],[0,.76],[1,1],[1,.88],[1,.76],[1,.64],[1,.54]];
   for(const [left,k] of tries){
     top.classList.toggle('left',!!left);lg.style.setProperty('--logo',(base*k).toFixed(1)+'px');
     const a=boxOf(lg),c=boxOf(rac),u={l:Math.min(a.l,c.l),t:Math.min(a.t,c.t),r:Math.max(a.r,c.r),b:Math.max(a.b,c.b)};
-    if(!hitsAny(u,[title],FIT_GAP)&&!hitsRing(u))break;
+    if(!hitsAny(u,[title,wpBox],FIT_GAP)&&!hitsRing(u))break;
   }
   // moedas: se a linha de teclas (PC) ou outra coisa chegar no canto, sobe a pílula
   const wp=document.getElementById('walletPill');wp.style.bottom='';
