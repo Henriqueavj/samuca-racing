@@ -724,7 +724,7 @@ const BAND=0.8;
 // after = de preferência logo depois de outra curva (chega devagar)
 const FAST={grip:1.15,min:1.03,lo:0.85,after:300,count:2,reach:720,gap:100};   // count = no máximo quantas por corrida · reach = só até onde dá pra chegar em 60 s · gap = distância mínima entre elas
 const fastLimit=ac=>Math.max(curveLimit(ac)*FAST.grip,maxSpeed*FAST.min);
-const LINE_OFF=0.45;                                 // distância da faixa brilhante até o meio da pista
+const LINE_OFF=0.62;                                 // distância da faixa brilhante até o meio da pista: igual às faixas da pista (LANES), então ela fica no centro de uma das 3
 // fileiras de moedas e buracos (sorteados a cada corrida)
 const ROWS={
   start:80, gap:36, gapRand:16,                      // primeira em 80 trechos; depois a cada 36 a 51 trechos (~0,8 s): nunca fica vazio
@@ -2917,7 +2917,8 @@ function update(dt){
     curveAge+=dt;if(goodT>0||curveAge>0.6)curveT+=dt;
     const lineX=playerSegment.line??cdir*LINE_OFF, onLine=Math.abs(playerX-lineX)<(assist()?ASSIST.line:0.25);
     // Assistido, Direção: sem tocar, o carro escorrega devagar pra faixa brilhante
-    if(assist()&&mode==='direcao'&&!keys.left&&!keys.right)playerX+=(lineX-playerX)*Math.min(1,dt*ASSIST.pull);
+    // (com a troca de faixa assistida ligada não precisa: o carro já fica no centro da faixa)
+    if(assist()&&mode==="direcao"&&!laneAssist()&&!keys.left&&!keys.right)playerX+=(lineX-playerX)*Math.min(1,dt*ASSIST.pull);
     const good=mode==='velocidade'?inBand:mode==='dupla'?(onLine&&speed<=lim*bandHi()&&slideOut<0.2&&(!playerSegment.fast||speed>=lim*FAST.lo)):onLine;
     if(good&&!curveBroke){goodT+=dt;
       // Direção e Dupla: enquanto a curva está sendo acertada, um toque leve a cada 0,45 s
@@ -2934,8 +2935,8 @@ function update(dt){
   if(ctrl&&slideOut>0.2){skidT-=dt;if(skidT<=0){skidT=0.09;sfx.skid(1);}}
   if(!ctrl){
     steer*=Math.pow(0.0005,dt);
-  }else if(mode==='livre'&&laneAssist()){
-    // troca de faixa assistida: cada toque pula uma faixa (segurar não repete) e o carro fica na faixa sozinho, até na curva
+  }else if((mode==='livre'||mode==='direcao')&&laneAssist()){
+    // troca de faixa assistida (Pista Livre e Direção): cada toque pula uma faixa (segurar não repete) e o carro fica na faixa sozinho, até na curva
     if(keys.left&&!laneHeldL&&livreLane>0){livreLane--;laneAt=time;sfx.move();}
     if(keys.right&&!laneHeldR&&livreLane<2){livreLane++;laneAt=time;sfx.move();}
     laneHeldL=keys.left;laneHeldR=keys.right;
@@ -3516,9 +3517,10 @@ function layout(){
     '</div><p class="fix">'+it.desc+'</p>'+(it.sub?'<small class="sub fix">'+it.sub+'</small>':'');
   else coreEl.innerHTML='<h2'+(screen==='title'?' class="press"':'')+'>'+(screen==='title'&&document.documentElement.classList.contains('touch')?'Toque para começar':it.name)+'</h2><p>'+String(it.desc).replace('{moedas}',coinsTotal)+'</p>'+(it.sub?'<small class="sub">'+it.sub+'</small>':'')+keys;
   // botão de confirmar no centro (o próprio botão da roda continua funcionando)
-  // Pista Livre: liga e desliga a troca de faixa assistida (fica guardado)
-  if(screen==='modes'&&it.id==='livre'){const on=laneAssist();
-    coreEl.insertAdjacentHTML('beforeend','<button type="button" class="tog" aria-pressed="'+on+'"><span class="sw"></span>Troca de faixa assistida<small>'+(on?'Um toque muda de faixa':'Segure pra virar, como no Direção')+'</small></button>');}
+  // Pista Livre e Direção: liga e desliga a troca de faixa assistida. É um toggle só pros dois modos; vem ligado no Assistido
+  // e desligado no Padrão, e o jogo lembra a escolha de cada dificuldade (laneKey)
+  if(screen==='modes'&&(it.id==='livre'||it.id==='direcao')){const on=laneAssist();
+    coreEl.insertAdjacentHTML('beforeend','<button type="button" class="tog" aria-pressed="'+on+'"><span class="sw"></span>Troca de faixa assistida<small>'+(on?'Um toque muda de faixa':'Segure pra virar')+'</small></button>');}
   if(screen!=='title'&&!it.soon&&!it.opts)coreEl.insertAdjacentHTML('beforeend','<button type="button" class="ok">'+(it.id==='resume'?'Continuar':it.ok||({modes:'Correr',cars:'Escolher',shop:'Comprar'}[screen]||'Entrar'))+'</button>');
   // Voltar logo abaixo (só contorno, hierarquia menor): no tablet não tem Esc nem seta pra voltar
   if(sc.back)coreEl.insertAdjacentHTML('beforeend','<button type="button" class="bk">Voltar</button>');
