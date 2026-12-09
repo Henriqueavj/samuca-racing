@@ -238,10 +238,24 @@ kbd{
   border:1px solid color-mix(in srgb,var(--car) 40%,transparent);box-shadow:0 8px 24px rgba(0,0,0,.25);pointer-events:none}
 .wallet-pill svg{width:20px;height:20px}
 .wallet-pill strong{font:700 18px/1 var(--font-ui);font-variant-numeric:tabular-nums}
+/* pílula do carro (Menu e Escolha o modo): o carro que vai correr, na cor e com os visuais em uso; no canto oposto ao das moedas.
+   Tocar nela abre Garagem → Carros */
+.car-pill{position:absolute;left:max(16px, env(safe-area-inset-left,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));
+  display:flex;align-items:center;gap:8px;padding:4px 14px 4px 6px;border-radius:999px;background:var(--glass);color:var(--ink);
+  border:1px solid color-mix(in srgb,var(--mint) 40%,transparent);box-shadow:0 8px 24px rgba(0,0,0,.25);font:700 15px/1 var(--font-ui);cursor:pointer;min-height:40px}
+.car-pill[hidden]{display:none}
+.car-pill canvas{position:static;inset:auto;width:46px;height:30px;display:block}
+/* bolinhas de cor na tela Carros (44 px: fácil de acertar com o dedo) */
+.swrow{display:flex;gap:10px;justify-content:center;flex-wrap:wrap}
+.swrow button{width:44px;height:44px;border-radius:50%;background:var(--sw);border:2px solid color-mix(in srgb,var(--ink) 35%,transparent);cursor:pointer;padding:0}
+.swrow button.on{border:3px solid var(--mint);box-shadow:0 0 0 3px color-mix(in srgb,var(--mint) 40%,transparent)}
+@media (max-width:559px){.swrow button{width:40px;height:40px}}
 @media (min-width:600px) and (min-height:600px){.wallet-pill svg{width:24px;height:24px}.wallet-pill strong{font-size:21px}
   /* tablet (toque): no canto de cima, à direita (ideia do Samuca). Embaixo a mão que segura o tablet cobria o número;
      em cima fica no mesmo lugar das moedas da corrida. No PC e no celular continua embaixo */
-  html.touch .wallet-pill{top:calc(20px + env(safe-area-inset-top,0px));bottom:auto}}
+  html.touch .wallet-pill{top:calc(20px + env(safe-area-inset-top,0px));bottom:auto}
+  /* tablet: o carro fica embaixo das moedas, no canto de cima à direita (à esquerda o logo ocupa) */
+  html.touch .car-pill{top:calc(68px + env(safe-area-inset-top,0px));bottom:auto;left:auto;right:max(16px, env(safe-area-inset-right,0px))}}
 /* celular em pé: roda com botões menores e miolo mais compacto */
 @media (max-width:559px){
   .menu{--ball:48px}
@@ -594,6 +608,7 @@ html.touch .toast{top:calc(92px + env(safe-area-inset-top,0px))}
     <div class="core" id="core" aria-live="polite"></div>
   </div>
   <div class="foot" id="foot"></div>
+  <button type="button" class="car-pill" id="carPill" hidden aria-label="Carro escolhido. Toque para trocar"><canvas id="carPillCv"></canvas><span id="carPillName"></span></button>
   <div class="wallet-pill" id="walletPill" aria-label="Moedas guardadas" title="Moedas guardadas">
     <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" stroke-width="3.5" aria-hidden="true"><circle cx="24" cy="24" r="16"/><circle cx="24" cy="24" r="8"/></svg>
     <strong id="walletNum">0</strong>
@@ -963,6 +978,7 @@ const UPGRADES=[
    kind = grupo: só um de cada grupo fica em uso (uma cor, uma faixa). Comprou uma vez, liga e desliga de graça.
    pal = cores da carroceria (Y principal, YD sombra, YS lateral, L tampa do motor); sw = cor da bolinha na roda do menu */
 const VISUALS=[
+  {id:'c_org',kind:'color',price:0,free:true},   // cor original do carro (nome e cor vêm da ficha do carro: colorName e pal.Y)
   {id:'c_red',kind:'color',label:'Vermelho',name:'Pintura vermelha',price:60,sw:'#e8433a',pal:{Y:'#e8433a',YD:'#b8302a',YS:'#962620',L:'#ff6a5c'},desc:'Troca a cor do carro.'},
   {id:'c_blk',kind:'color',label:'Preto',name:'Pintura preta',price:60,sw:'#2b2e36',pal:{Y:'#30333c',YD:'#23252c',YS:'#1b1d22',L:'#454955'},desc:'Troca a cor do carro.'},
   {id:'c_grn',kind:'color',label:'Verde',name:'Pintura verde',price:60,sw:'#3fcf7a',pal:{Y:'#3fcf7a',YD:'#2ea361',YS:'#23824d',L:'#6be39a'},desc:'Troca a cor do carro.'},
@@ -974,7 +990,11 @@ const VISUALS=[
   {id:'st2',kind:'stripe',label:'Faixa 2x',icon:'stripe2',name:'Faixa dupla',price:100,desc:'Duas faixas finas da traseira até o teto.'}
 ];
 function visSave(c){const v=save.vis&&save.vis[c.id];return v||{own:{},on:{}};}
-function visOwned(c,id){return !!visSave(c).own[id];}
+function visOwned(c,id){const v=VISUALS.find(x=>x.id===id);return !!(v&&v.free)||!!visSave(c).own[id];}
+// em uso? a cor original está em uso quando nenhuma outra cor foi escolhida
+function visInUse(c,v){const on=visOn(c);return v.free?!on.color:on[v.kind]===v.id;}
+// nome e bolinha de cada visual; a cor original pega a cor e o nome do próprio carro
+function visLook(c,v){return v.free?{label:c.colorName||'Original',name:(c.colorName||'Cor')+' (original)',sw:c.pal.Y,desc:'A cor de fábrica do '+c.name+'. Já é sua.'}:v;}
 // o que está em uso no carro: {color:'c_red', wing:'wing', ...}
 function visOn(c){return visSave(c).on;}
 function carPal(c,on){const p=on&&on.color&&VISUALS.find(v=>v.id===on.color);return p?Object.assign({},c.pal,p.pal):c.pal;}
@@ -987,7 +1007,7 @@ function autoGas(){return mode==='direcao'||mode==='livre';}
    start = upgrades que o carro já ganha de presente (o traço especial), ex.: {ima:2}
    unlock = medalha que libera, ex.: {mode:'direcao',medal:1}  (0 bronze, 1 prata, 2 ouro) */
 const CARS=[
-  {id:'samuca',name:'Samuca',plate:'SAMUCA',pal:{Y:'#ffc400',YD:'#d9a100',YS:'#b88700',L:'#ffd54a',K:'#15161a',K2:'#2a2c31'},start:{},unlock:null},
+  {id:'samuca',name:'Samuca',colorName:'Amarelo',plate:'SAMUCA',pal:{Y:'#ffc400',YD:'#d9a100',YS:'#b88700',L:'#ffd54a',K:'#15161a',K2:'#2a2c31'},start:{},unlock:null},
   {id:'carro2',name:null,plate:'',pal:null,start:{},unlock:null},
   {id:'carro3',name:null,plate:'',pal:null,start:{},unlock:null}
 ];
@@ -2456,6 +2476,15 @@ function explodeCar(c,mine){
 }
 function saveCoins(){try{localStorage.setItem('moedas',String(coinsTotal));}catch(e){}showWallet();}
 function showWallet(){const n=document.getElementById('walletNum');if(n)n.textContent=coinsTotal;}
+// pílula do carro: só no Menu e no Escolha o modo (na Garagem o carro já aparece grande)
+function showCarPill(){
+  const el=document.getElementById("carPill");if(!el)return;
+  el.hidden=menuEl.hidden||!(screen==="main"||screen==="modes");if(el.hidden)return;
+  const c=curCar(), on=visOn(c), cv=document.getElementById("carPillCv"), d=Math.min(window.devicePixelRatio||1,2);
+  document.getElementById("carPillName").textContent=c.name;
+  cv.width=Math.round(46*d);cv.height=Math.round(30*d);const g=cv.getContext("2d");g.setTransform(d,0,0,d,0,0);g.clearRect(0,0,46,30);
+  drawCar({g,w:34,cx:23,by:27,steer:0.3,pal:carPal(c,on),plate:"",vis:Object.assign({},on,{trail:null})});
+}
 function updateCoinsHud(bump){
   document.getElementById('coinRace').textContent=raceCoins;
   const lv=mode==='livre', nx=medals().find(m=>m.n>(lv?livreKm:raceCoins));
@@ -2547,7 +2576,7 @@ function drawCar(pv){
      stripe(xb,yb,xt,yt,kb,kt) pinta a faixa de (xb,yb) até (xt,yt); kb/kt = quanto ela estreita em cada ponta (perspectiva) */
   const stripe=(xb,yb,xt,yt,kb,kt)=>{
     if(!V.stripe||sil)return;
-    const bands=V.stripe==='st2'?[[-0.045,0.035],[0.045,0.035]]:[[0,0.1]];
+    const bands=V.stripe==='st2'?[[-0.062,0.055],[0.062,0.055]]:[[0,0.15]];
     for(const [o,bw] of bands)P([xb+(o-bw/2)*w*kb,yb, xb+(o+bw/2)*w*kb,yb, xt+(o+bw/2)*w*kt,yt, xt+(o-bw/2)*w*kt,yt],'#f2f2ee');
   };
   // rastro de luz (Visual): duas linhas de luz saindo das lanternas até a base da tela; curvam com as trocas de faixa
@@ -3404,20 +3433,30 @@ function refreshDyn(){
   SCREENS.shop.items=UPGRADES.map(u=>({id:'up:'+u.id,u,label:u.name,icon:u.icon,name:u.name,desc:u.desc}));
   SCREENS.style.title='Visual · '+c.name;
   const on=visOn(c);
-  SCREENS.style.items=VISUALS.map(v=>{const own=visOwned(c,v.id), use=on[v.kind]===v.id;
-    return {id:'vis:'+v.id,vis:v,label:v.label,icon:v.icon||'swatch',sw:v.sw,name:v.name,desc:v.desc,ok:own?(use?'Tirar':'Usar'):'Comprar'};});
+  SCREENS.style.items=VISUALS.map(v=>{const own=visOwned(c,v.id), use=visInUse(c,v), o=visLook(c,v);
+    return {id:'vis:'+v.id,vis:v,label:o.label,icon:v.icon||'swatch',sw:o.sw,name:o.name,desc:o.desc,ok:own?(use?(v.free?'Em uso':'Tirar'):'Usar'):'Comprar'};});
 }
 function styleCore(it){
-  const c=curCar(), v=it.vis, own=visOwned(c,v.id), use=visOn(c)[v.kind]===v.id, falta=v.price-coinsTotal;
+  const c=curCar(), v=it.vis, own=visOwned(c,v.id), use=visInUse(c,v), falta=v.price-coinsTotal;
   const line=own?(use?'<span class="chosen">Em uso</span>':'<span class="price yes"><kbd>↑</kbd> usar (já é seu)</span>')
     :(falta>0?'<span class="price no">Custa '+v.price+' · faltam '+falta+' moedas</span>':'<span class="price yes"><kbd>↑</kbd> comprar por '+v.price+' moedas</span>');
-  return '<canvas class="carprev" id="carprev"></canvas><h2>'+v.name+'</h2><p>'+v.desc+'</p>'+line+'<span class="wallet">Você tem '+coinsTotal+' moedas</span>';
+  return '<canvas class="carprev" id="carprev"></canvas><h2>'+it.name+'</h2><p>'+it.desc+'</p>'+line+'<span class="wallet">Você tem '+coinsTotal+' moedas</span>';
+}
+// troca a cor do carro c (Garagem → Carros e Visual). A cor original é "sem cor escolhida"
+function setCarColor(c,id){
+  if(!save.vis)save.vis={};
+  const s=save.vis[c.id]||(save.vis[c.id]={own:{},on:{}}), v=VISUALS.find(x=>x.id===id);
+  if(!v||!visOwned(c,id))return;
+  if(v.free)delete s.on.color;else s.on.color=id;
+  saveGarage();sfx.move();
 }
 // comprar (primeira vez) ou ligar/desligar (já comprado). Ligar um item tira o outro do mesmo grupo
 function buyVis(v){
   const c=curCar();
   if(!save.vis)save.vis={};
   const s=save.vis[c.id]||(save.vis[c.id]={own:{},on:{}});
+  // cor original: já é sua; tocar nela volta pra ela (tirar não existe: é a cor que sobra)
+  if(v.free){const n=visLook(c,v).name;if(visInUse(c,v))showToast('Já está em uso');else{setCarColor(c,v.id);showToast('Usando: '+n);}refreshDyn();layout();return;}
   if(!s.own[v.id]){
     if(coinsTotal<v.price){sfx.no();showToast('Faltam '+(v.price-coinsTotal)+' moedas');return;}
     coinsTotal-=v.price;saveCoins();s.own[v.id]=1;s.on[v.kind]=v.id;sfx.buy(1);showToast(v.name+'!');
@@ -3439,7 +3478,13 @@ function shopCore(it){
 }
 function carCore(it){
   const c=it.car, ok=carUnlocked(c), on=ok&&curCar().id===c.id;
-  return '<canvas class="carprev" id="carprev"></canvas><h2>'+(ok?c.name:'???')+'</h2>'+(on?'<span class="chosen">Escolhido</span>':'')+'<p>'+it.desc+'</p>';
+  // cores que o carro já tem: bolinhas pra trocar na hora (só aparece com mais de uma; a primeira é a original)
+  let cores='';
+  if(ok){const own=VISUALS.filter(v=>v.kind==='color'&&visOwned(c,v.id));
+    cores=own.length>1?'<div class="swrow" role="radiogroup" aria-label="Cor do carro">'+own.map(v=>{const o=visLook(c,v), u=visInUse(c,v);
+      return '<button type="button" role="radio" aria-checked="'+u+'" aria-label="'+o.label+'" title="'+o.label+'" data-c="'+v.id+'" style="--sw:'+o.sw+'"'+(u?' class="on"':'')+'></button>';}).join('')+'</div>'
+      :'<small class="sub">Mais cores em Garagem → Visual</small>';}
+  return '<canvas class="carprev" id="carprev"></canvas><h2>'+(ok?c.name:'???')+'</h2>'+(on?'<span class="chosen">Escolhido</span>':'')+'<p>'+it.desc+'</p>'+cores;
 }
 function drawPreview(c,vis){
   const cv=document.getElementById('carprev');if(!cv)return;
@@ -3524,7 +3569,7 @@ function layout(){
   if(screen!=='title'&&!it.soon&&!it.opts)coreEl.insertAdjacentHTML('beforeend','<button type="button" class="ok">'+(it.id==='resume'?'Continuar':it.ok||({modes:'Correr',cars:'Escolher',shop:'Comprar'}[screen]||'Entrar'))+'</button>');
   // Voltar logo abaixo (só contorno, hierarquia menor): no tablet não tem Esc nem seta pra voltar
   if(sc.back)coreEl.insertAdjacentHTML('beforeend','<button type="button" class="bk">Voltar</button>');
-  showWallet();fitLogo();
+  showWallet();showCarPill();fitLogo();
 }
 // logo e moedas sem encostar em nada. O logo é medido contra o anel inteiro da roda (onde qualquer botão pode parar)
 // e contra o título mais largo das telas: assim o tamanho só muda quando a tela muda de tamanho, não ao girar a roda.
@@ -3555,12 +3600,14 @@ function fitLogo(){
   for(const [left,k] of tries){
     top.classList.toggle('left',!!left);lg.style.setProperty('--logo',(base*k).toFixed(1)+'px');
     const a=boxOf(lg),c=boxOf(rac),u={l:Math.min(a.l,c.l),t:Math.min(a.t,c.t),r:Math.max(a.r,c.r),b:Math.max(a.b,c.b)};
-    if(!hitsAny(u,[title,wpBox],FIT_GAP)&&!hitsRing(u))break;
+    if(!hitsAny(u,[title,wpBox,boxOf(document.getElementById("carPill"))],FIT_GAP)&&!hitsRing(u))break;
   }
   // moedas: se a linha de teclas (PC) ou outra coisa chegar no canto, sobe a pílula
   const wp=document.getElementById('walletPill');wp.style.bottom='';
   const feet=[...footEl.children].map(boxOf), wb=boxOf(wp);
   if(wb&&hitsAny(wb,feet,8)){const ft=Math.min(...feet.filter(Boolean).map(r=>r.t));wp.style.bottom=(innerHeight-ft+8)+'px';}
+  const cp=document.getElementById("carPill");cp.style.bottom="";const cpb=boxOf(cp);
+  if(cpb&&hitsAny(cpb,feet,8)){const ft=Math.min(...feet.filter(Boolean).map(r=>r.t));cp.style.bottom=(innerHeight-ft+8)+"px";}
 }
 if(document.fonts&&document.fonts.ready)document.fonts.ready.then(()=>{fitHd.k='';if(!menuEl.hidden)layout();});
 function buy(u){
@@ -3709,10 +3756,12 @@ window.addEventListener('pointerdown',audioOn);
 /* ---------- toque: botões na tela (aparecem sozinhos em tablet e celular) ---------- */
 const touchEl=document.getElementById('touch'), padL=document.getElementById('padL'), tBack=document.getElementById('tBack');
 const tSnd=document.getElementById('tSnd');
+document.getElementById('carPill').addEventListener('click',()=>{if(menuEl.hidden)return;sfx.ok();go('cars');sel=Math.max(0,CARS.findIndex(c=>c.id===curCar().id));layout();});
 let isTouch=false, touchKey='';
 function setTouch(on){if(on===isTouch)return;isTouch=on;document.documentElement.classList.toggle('touch',on);syncTouch();if(!menuEl.hidden)layout();}
 // na tela inicial, tocar no meio da roda também começa
-coreEl.addEventListener('click',e=>{if(menuEl.hidden)return;if(e.target.closest('.tog')){toggleAssist();return;}if(e.target.closest('.bk')){back();sfx.move();return;}
+coreEl.addEventListener('click',e=>{if(menuEl.hidden)return;if(e.target.closest('.tog')){toggleAssist();return;}
+  const cb=e.target.closest('.swrow button');if(cb){const it=SCREENS[screen].items[sel];if(it&&it.car){setCarColor(it.car,cb.dataset.c);refreshDyn();layout();}return;}if(e.target.closest('.bk')){back();sfx.move();return;}
   const sb=e.target.closest('.seg button');if(sb){const it=SCREENS[screen].items[sel];if(it&&it.opts&&sb.dataset.v!==it.val)setOpt(it.id,sb.dataset.v);return;}if(screen==='title'||e.target.closest('.ok'))confirm();});
 function toggleAssist(){save[laneKey()]=!laneAssist();saveGarage();sfx.move();layout();showToastNow(laneAssist()?'Troca de faixa assistida ligada':'Troca de faixa assistida desligada');}
 try{if(matchMedia('(pointer: coarse)').matches)setTouch(true);}catch(e){}
