@@ -719,12 +719,20 @@ function rng(seed){return function(){seed|=0;seed=seed+0x6D2B79F5|0;let t=Math.i
    ========================================================================== */
 const RACE_SECONDS=60;                               // duração de cada corrida (os três modos)
 // medalhas (moedas pra bronze, prata e ouro), medidas com jogador simulado: iniciante costuma levar bronze, médio prata, bom ouro
-const MEDALS={velocidade:[100,125,145],dupla:[70,115,155],outros:[50,75,100],livre:[3,6,10]};  // livre em km (simulado: iniciante 1,5 a 5,6 km · médio 7 a 13 · bom 8 a 37)  // Dupla nova: pé no fundo nas retas e turbo na saída rendem mais (simulado a dois: 106/152/169; sozinho: 85/107/168)
+const MEDALS={velocidade:[100,125,145],dupla:[70,115,155],outros:[50,75,100],livre:[3,6,10],rivais:[3,2,1]};  // rivais = posição na chegada (3º bronze, 2º prata, 1º ouro)  // livre em km (simulado: iniciante 1,5 a 5,6 km · médio 7 a 13 · bom 8 a 37)  // Dupla nova: pé no fundo nas retas e turbo na saída rendem mais (simulado a dois: 106/152/169; sozinho: 85/107/168)
 /* Pista Livre: sem relógio, o carro acelera sozinho e vai ficando mais rápido; acaba na batida número lives.
    start / top = velocidade no começo e no máximo (parte da velocidade máxima do carro) · ramp = segundos até chegar no top ·
    medalhas em km ficam em MEDALS.livre · graze = "Raspou!": passar um carro a até essa distância de lado (ou trocando de faixa
    pertinho dele, até graceT segundos antes) dá grazeCoins moedas · laneSpeed = rapidez da troca de faixa assistida */
 const LIVRE={lives:3,start:0.8,top:1.3,ramp:150,graze:0.45,graceT:0.8,grazeCoins:3,laneSpeed:9,carEvery:12,maxCars:20};   // carEvery / maxCars = mais trânsito com o tempo
+/* Rivais: 5 carros disputando com você (acelera sozinho e você vira, como no Direção). Vale a posição na chegada.
+   len = tamanho da corrida em trechos · pace = ritmo de cada rival, parte da velocidade máxima do SEU carro (a disputa vale igual com qualquer carro) ·
+   grid = trechos entre os carros na largada (o mais rápido larga na frente; você larga em último) ·
+   band / bandGap = elástico: rival muito na frente alivia e muito atrás aperta, até band, chegando no máximo a bandGap trechos de distância ·
+   spin = segundos rodando depois de míssil ou mina · bonus = moedas pela posição (1º, 2º, 3º) · look = trechos que o rival olha à frente pra desviar ·
+   lane = rapidez da troca de faixa dele · cores = pinturas dos rivais (as mesmas da loja; a cor do seu carro fica de fora) */
+const RIVAL={n:5,len:3300,pace:[0.9,0.93,0.96,0.99,1.02],grid:5,band:0.05,bandGap:120,spin:1.6,bonus:[30,20,10],look:22,lane:1.6,
+  cores:['c_red','c_blu','c_grn','c_blk',{Y:'#eef0f4',YD:'#c9cdd6',YS:'#a9aeb9',L:'#ffffff'},{Y:'#8a5fd0',YD:'#6c47a8',YS:'#553789',L:'#a685e6'}]};
 const PRICES=[40,80,150];                           // preço dos níveis 1, 2 e 3 de cada upgrade da Oficina
 const GATE_COINS=5;                                  // moedas por portão de velocidade certo
 const COIN_VALUE={fast:1,gold:2,max:2};             // moeda a 200+ km/h (quem acelera) vale fast; fileira bônus vale gold; juntas não passam de max
@@ -791,9 +799,10 @@ const BAL={upA:45,fall:85,brakeA:140,inertia:2.2,
    band / top = faixa verde (parte do limite da curva; no Normal BAND e 1.02) · warn / push / flip = vezes o BAL (aviso mais longo,
    empurrão mais fraco, trocas mais lentas) · line = tolerância da faixa brilhante (Normal 0.25) · pull = puxão leve pra faixa no Direção ·
    duoHi = onde a faixa laranja acende (Normal 0.97) · duoLook = vezes o tempo olhando a curva à frente na Dupla (Normal ~1 s) ·
-   lives / ramp / carEvery = Pista Livre (batidas; vezes a subida de velocidade e o intervalo do trânsito) · hit = vezes a perda nas batidas.
+   lives / ramp / carEvery = Pista Livre (batidas; vezes a subida de velocidade e o intervalo do trânsito) · hit = vezes a perda nas batidas ·
+   rival = vezes o ritmo dos rivais.
    A velocidade máxima não muda. O Difícil vai sair desta mesma tabela, ao contrário. */
-const ASSIST={band:0.7,top:1.04,warn:2,push:0.6,flip:1.5,line:0.35,pull:0.8,duoHi:0.93,duoLook:1.4,lives:4,ramp:1.5,carEvery:1.5,hit:0.6};
+const ASSIST={band:0.7,top:1.04,warn:2,push:0.6,flip:1.5,line:0.35,pull:0.8,duoHi:0.93,duoLook:1.4,lives:4,ramp:1.5,carEvery:1.5,hit:0.6,rival:0.99};
 const assist=()=>save.diff==='assistido';
 const bandLo=()=>assist()?ASSIST.band:BAND, bandHi=()=>assist()?ASSIST.top:1.02;
 const balWarn=()=>BAL.warn*(assist()?ASSIST.warn:1), balFlipT=()=>(BAL.flipMin+Math.random()*(BAL.flipMax-BAL.flipMin))*(assist()?ASSIST.flip:1);
@@ -999,9 +1008,11 @@ function visLook(c,v){return v.free?{label:c.colorName||'Original',name:(c.color
 function visOn(c){return visSave(c).on;}
 function carPal(c,on){const p=on&&on.color&&VISUALS.find(v=>v.id===on.color);return p?Object.assign({},c.pal,p.pal):c.pal;}
 const MEDAL_NAMES=['bronze','prata','ouro'];
-const MODE_NAMES={direcao:'Direção',velocidade:'Velocidade',dupla:'Dupla',livre:'Pista Livre'};
+const MODE_NAMES={direcao:'Direção',velocidade:'Velocidade',dupla:'Dupla',livre:'Pista Livre',rivais:'Rivais'};
 // modos em que o carro acelera sozinho e o jogador só vira (Direção e Pista Livre)
-function autoGas(){return mode==='direcao'||mode==='livre';}
+function autoGas(){return mode==='direcao'||mode==='livre'||mode==='rivais';}
+// Rivais: vira igual ao Direção (mesma faixa brilhante, mesmo toggle de faixa e mesmas folgas do Assistido)
+function dirLike(){return mode==='direcao'||mode==='rivais';}
 /* CARROS: cada carro é uma ficha. As fichas com name:null ainda vão ser criadas com o Samuel.
    pal = cores (Y principal, YD sombra, YS lateral, L tampa do motor, K preto, K2 vidro)
    start = upgrades que o carro já ganha de presente (o traço especial), ex.: {ima:2}
@@ -1192,6 +1203,7 @@ function drawSegment(s){
   poly(x1-w1-r1,y1,x1-w1,y1,x2-w2,Y2,x2-w2-r2,Y2,sc);
   poly(x1+w1+r1,y1,x1+w1,y1,x2+w2,Y2,x2+w2+r2,Y2,sc);
   poly(x1-w1,y1,x1+w1,y1,x2+w2,Y2,x2-w2,Y2,mix(s.start?COL.start:COL.roadL,COL.haze,f));
+  if(finishOn(s))drawFinish(x1,y1,w1,x2,Y2,w2,f);
   const e1=w1/28,e2=w2/28, ec=mix(COL.edge,COL.haze,f);
   poly(x1-w1,y1,x1-w1+e1,y1,x2-w2+e2,Y2,x2-w2,Y2,ec);
   poly(x1+w1-e1,y1,x1+w1,y1,x2+w2,Y2,x2+w2-e2,Y2,ec);
@@ -1622,7 +1634,7 @@ function drawTrafficAt(s,c){
   const x=lerp(s.p1.screen.x,s.p2.screen.x,p)+sc*c.offset*roadWidth*HX;
   const y=lerp(s.p1.screen.y,s.p2.screen.y,p);
   c.sx=x;c.sy=y;c.sw=w;c.seen=time;
-  ctx.globalAlpha=1-s.fog*0.7;drawTraffic(x,y,w,c.col);ctx.globalAlpha=1;
+  ctx.globalAlpha=1-s.fog*0.7;if(c.rival)drawRival(x,y,w,c);else drawTraffic(x,y,w,c.col);ctx.globalAlpha=1;
   if(c.targeted&&!reduceMotion){
     // mira vermelha piscando no carro que vai receber a bomba
     const k=0.5+0.5*Math.sin(time*18);
@@ -1984,7 +1996,14 @@ function updateTimer(){
     if(t!==livreShown){livreShown=t;document.getElementById('timer').textContent=t;document.getElementById('timerTag').classList.toggle('hot',livreLives===1);}
     return;
   }
+  // Rivais: no lugar do relógio, só a posição (ex.: 4º de 6)
+  if(mode==='rivais'){
+    const t=placeTxt(Math.min(rivPlace,RIVAL.n+1))+' de '+(RIVAL.n+1);
+    if(t!==livreShown){livreShown=t;document.getElementById('timer').textContent=t;document.getElementById('timerTag').classList.remove('hot');document.getElementById('timerTag').setAttribute('aria-label','Posição');}
+    return;
+  }
   const sec=Math.ceil(raceT);if(sec===shownSec)return;shownSec=sec;
+  document.getElementById('timerTag').setAttribute('aria-label','Tempo');
   document.getElementById('timer').textContent=fmtTime(raceT);
   document.getElementById('timerTag').classList.toggle('hot',sec<=10);
   if(state==='race'&&sec<=5&&sec>0)sfx.tick();
@@ -2015,12 +2034,12 @@ function onCoin(o,prev){
   // fileira completa sobe o tom das moedas nos três modos; só conta como acerto onde o jogador mira (Direção e Dupla)
   if(r===6){rowStreak++;haptic('row');if(mode!=='velocidade')nice('Fileira completa!',1,true);}
   // no Pista Livre as medalhas são em km (checadas no update), não em moedas
-  const m=mode==='livre'?null:medals().find(md=>prev<md.n&&raceCoins>=md.n);
+  const m=(mode==='livre'||mode==='rivais')?null:medals().find(md=>prev<md.n&&raceCoins>=md.n);
   if(m)medalCheer(m);
   else if(mode!=='velocidade'&&Math.floor(raceCoins/25)>Math.floor(prev/25))cheer(Math.floor(raceCoins/25)*25+' moedas!',true);
   updateCoinsHud(false);
 }
-function medalCheck(prev){const m=mode==='livre'?null:medals().find(md=>prev<md.n&&raceCoins>=md.n);if(m)medalCheer(m);updateCoinsHud(false);}
+function medalCheck(prev){const m=(mode==='livre'||mode==='rivais')?null:medals().find(md=>prev<md.n&&raceCoins>=md.n);if(m)medalCheer(m);updateCoinsHud(false);}
 // mensagem de medalha com o ícone da medalha na cor dela (bronze, prata, ouro), no mesmo padrão do ícone dos itens
 function medalCheer(m){haptic('medal');if(cheer('Medalha de '+m.label+'!',true,8))cheerIcon('medal',m.c);}
 const gateLabel=o=>o.kind==='min'?o.v+'+':'ATÉ '+o.v;
@@ -2358,11 +2377,12 @@ function tickRace(dt){
       const mk=medals().find(md=>kmPrev<md.n&&livreKm>=md.n);
       if(mk){medalCheer(mk);updateCoinsHud(false);}
       if(raceT>=livreNextCar){livreNextCar+=LIVRE.carEvery*(assist()?ASSIST.carEvery:1);if(traffic.length<LIVRE.maxCars)livreAddCar();}}
+    else if(mode==='rivais')raceT+=dt;   // Rivais: relógio pra cima, só pra mostrar o tempo no fim
     else raceT-=dt;
     stats.cleanT+=dt;pumpTips();
     rollOutT=Math.max(0,rollOutT-dt);if(rollT>0&&(rollT-=dt)<=0)finishRoll();else if(rollT>0)rollTick();
     if(stats.cleanT>=stats.nextClean){if(mode!=='velocidade')cheer(stats.nextClean+' segundos sem bater!',true);stats.nextClean+=15;}
-    if(raceT<=0&&mode!=='livre'){raceT=0;endRace();}
+    if(raceT<=0&&mode!=='livre'&&mode!=='rivais'){raceT=0;endRace();}
     updateTimer();
   }else if(state==='finish'){
     finishT-=dt;if(finishT<=0&&!endShown)showEnd();
@@ -2382,27 +2402,31 @@ function showEnd(){
   ['stPass','stDodge','stHits'].forEach(id=>{document.getElementById(id).parentNode.hidden=mode==='velocidade';});set('stMult','x'+(stats.mult||1));set('stSeq','x'+(stats.bestSeq||0));set('stCoins',raceCoins);set('stPass',stats.pass);set('stDodge',stats.dodge);set('stHits',stats.hits);set('stTop',stats.top);set('endBest',bestCoins);
   const titles=stats.hits===0?['Corrida perfeita!']:raceCoins>=40?['Chuva de moedas!']:['Mandou bem!','Boa corrida!','Que corrida!'];
   set('endTitle',titles[Math.floor(Math.random()*titles.length)]);
-  // Pista Livre: medalha e recorde pela distância (km); nos outros modos, pelas moedas
-  const livre=mode==='livre', score=livre?livreKm:raceCoins;
-  let recKm=false;
+  // Pista Livre: medalha e recorde pela distância (km); Rivais: pela posição na chegada; nos outros modos, pelas moedas
+  const livre=mode==='livre', riv=mode==='rivais', score=livre?livreKm:raceCoins, place=rivFinal||rivPlace;
+  const won=m=>riv?place<=m.n:score>=m.n;
+  let recKm=false, recPl=false;
   if(livre){recKm=livreKm>(save.bestKm||0)&&livreKm>=0.1;if(recKm){save.bestKm=Math.round(livreKm*10)/10;saveGarage();}set('endTitle',fmtKm(livreKm)+'!');}
-  set('bestLbl',livre?'Recorde de distância':'Recorde de moedas');
-  set('endEye',MODE_NAMES[mode]+' · '+(livre?'Fim da corrida · '+fmtTime(raceT)+' na pista':'Fim da corrida · '+RACE_SECONDS+' segundos'));
+  if(riv){recPl=place<(save.bestPlace||99);if(recPl){save.bestPlace=place;saveGarage();}
+    const b=RIVAL.bonus[place-1];set('endTitle',placeTxt(place)+' lugar'+(b?' · +'+b+' moedas':''));}
+  set('bestLbl',livre?'Recorde de distância':riv?'Melhor posição':'Recorde de moedas');
+  set('endEye',MODE_NAMES[mode]+' · '+(livre?'Fim da corrida · '+fmtTime(raceT)+' na pista':riv?'Chegada · '+fmtTime(raceT):'Fim da corrida · '+RACE_SECONDS+' segundos'));
   let got=null;
-  medals().forEach((m,i)=>{const el=document.getElementById('md'+i),ok=score>=m.n;el.querySelector('i').textContent=m.n;el.classList.toggle('got',ok);el.style.setProperty('--mc',m.c);if(ok)got=m;});
-  if(got)set('endTitle',(livre?fmtKm(livreKm)+' · ':'')+'Medalha de '+got.label+'!');
+  medals().forEach((m,i)=>{const el=document.getElementById('md'+i),ok=won(m);el.querySelector('i').textContent=riv?placeTxt(m.n):m.n;el.classList.toggle('got',ok);el.style.setProperty('--mc',m.c);if(ok)got=m;});
+  if(got)set('endTitle',(livre?fmtKm(livreKm)+' · ':riv?placeTxt(place)+' lugar · ':'')+'Medalha de '+got.label+'!');
   // guarda a melhor medalha de cada modo e avisa se liberou carro
-  const gi=medals().filter(m=>score>=m.n).length-1;
+  const gi=medals().filter(won).length-1;
   const before=CARS.filter(carUnlocked).map(c=>c.id);
   if(gi>(save.best[mode]??-1)){save.best[mode]=gi;saveGarage();}
   const fresh=CARS.filter(c=>carUnlocked(c)&&!before.includes(c.id));
   const un=document.getElementById('endUnlock');
   un.hidden=!fresh.length;if(fresh.length)un.textContent='Carro novo na garagem: '+fresh.map(c=>c.name).join(', ')+'!';
-  const md=medals();set('medalRule','Bronze '+md[0].n+' · Prata '+md[1].n+' · Ouro '+md[2].n+(livre?' km':' moedas'));
+  const md=medals();set('medalRule',riv?'Bronze 3º · Prata 2º · Ouro 1º lugar':'Bronze '+md[0].n+' · Prata '+md[1].n+' · Ouro '+md[2].n+(livre?' km':' moedas'));
   if(livre)set('endBest',fmtKm(save.bestKm||0));
+  if(riv)set('endBest',placeTxt(save.bestPlace||place));
   const recEl=document.getElementById('endRecord');
-  recEl.textContent=livre?'Novo recorde de distância!':'Novo recorde de moedas!';
-  recEl.hidden=!(livre?recKm:rec);
+  recEl.textContent=livre?'Novo recorde de distância!':riv?'Sua melhor posição!':'Novo recorde de moedas!';
+  recEl.hidden=!(livre?recKm:riv?recPl&&place>1&&!got:rec);
   document.getElementById('end').hidden=false;
 }
 
@@ -2450,6 +2474,87 @@ function coinGlow(x,y,w,h,k,gold){
   ctx.strokeStyle=(gold?'rgba(82,242,168,':'rgba(255,230,120,')+(1-k).toFixed(2)+')';ctx.lineWidth=Math.max(1,w*0.1);
   ctx.beginPath();ctx.arc(x,cy,r,0,Math.PI*2);ctx.stroke();
 }
+/* ---------- Rivais ----------
+   Os rivais moram na lista do trânsito (traffic) com rival:true: assim batida, ultrapassagem, mísseis e mina já valem pra eles.
+   dist = quanto cada um já andou desde a largada (o seu é raceDist); a posição sai de quem andou mais. A chegada fica em RIVAL.len trechos. */
+let raceDist=0, rivPlace=RIVAL.n+1, rivFinal=0, rivFinIdx=-1, rivLastTold=false;
+const wrapD=d=>{if(d>trackLength/2)d-=trackLength;if(d<-trackLength/2)d+=trackLength;return d;};
+const placeTxt=p=>p+'º';
+function initRivals(){
+  traffic.length=0;raceDist=0;rivPlace=RIVAL.n+1;rivFinal=0;rivLastTold=false;
+  rivFinIdx=(findSegment(playerZ).index+RIVAL.len)%segments.length;
+  // cores da loja e mais duas; a cor do seu carro fica de fora pra ninguém confundir
+  const mine=curCar(), myY=carPal(mine,visOn(mine)).Y, base=CARS[0].pal;
+  const pals=RIVAL.cores.map(c=>Object.assign({},base,typeof c==='string'?VISUALS.find(v=>v.id===c).pal:c)).filter(p=>p.Y!==myY);
+  const nums=[7,11,23,44,88];
+  // k=0 larga logo na sua frente (o mais lento); o mais rápido larga na pole. Faixas alternadas, você no meio
+  for(let k=0;k<RIVAL.n;k++){
+    const d=(k+1)*RIVAL.grid*segmentLength, lane=LANES[[0,2,1,0,2][k%5]];
+    traffic.push({rival:true,z:(playerZ+d)%trackLength,dist:d,offset:lane,lane,pace:RIVAL.pace[k],speed:0,cd:0,spin:0,hold:0,
+      pal:pals[k%pals.length],plate:String(nums[k%nums.length]),col:CARC[k%CARC.length]});
+  }
+}
+// tem algo na faixa l à frente do rival c? buraco ou carro mais lento (outro rival ou você)
+function rivBlocked(c,l,si){
+  const n=segments.length;
+  for(let i=1;i<=RIVAL.look;i++)for(const o of segments[(si+i)%n].sprites)if(o.type==='hole'&&Math.abs(o.offset-l)<0.3)return true;
+  const near=(z,x,v)=>{const d=wrapD(z-c.z);return d>-segmentLength*0.5&&d<RIVAL.look*segmentLength&&Math.abs(x-l)<0.3&&v<c.speed*0.97;};
+  if(near(position+playerZ,playerX,speed))return true;
+  for(const o of traffic)if(o!==c&&near(o.z,o.offset,o.speed))return true;
+  return false;
+}
+// quem está colado na frente do rival, na mesma faixa (ele não atravessa ninguém: segue atrás até achar espaço)
+function rivFront(c){
+  let v=null;const chk=(z,x,sp)=>{const d=wrapD(z-c.z);if(d>0&&d<segmentLength*1.2&&Math.abs(x-c.offset)<0.28&&(v===null||sp<v))v=sp;};
+  chk(position+playerZ,playerX,speed);
+  for(const o of traffic)if(o!==c)chk(o.z,o.offset,o.speed);
+  return v;
+}
+function rivalsStep(dt){
+  const n=segments.length;
+  for(const c of traffic){if(!c.rival)continue;
+    c.spin=Math.max(0,c.spin-dt);c.hold=Math.max(0,c.hold-dt);
+    // elástico: na frente alivia, atrás aperta (atrás só até 60% do elástico)
+    const gap=(c.dist-raceDist)/segmentLength, k=1-RIVAL.band*limit(gap/RIVAL.bandGap,-0.6,1);
+    let want=state==='countdown'?0:c.spin>0?topSpeed*0.25:topSpeed*c.pace*k*(assist()?ASSIST.rival:1);
+    const si=Math.floor(c.z/segmentLength)%n;
+    if(c.hold<=0&&c.spin<=0&&rivBlocked(c,c.lane,si)){
+      const alt=LANES.filter(l=>l!==c.lane&&!rivBlocked(c,l,si)).sort((a,b)=>Math.abs(a-c.offset)-Math.abs(b-c.offset));
+      if(alt.length){c.lane=alt[0];c.hold=0.9;}
+    }
+    const fr=rivFront(c);if(fr!==null){want=Math.min(want,fr);c.speed=Math.min(c.speed,Math.max(fr,c.speed*0.97));}
+    c.offset+=limit(c.lane-c.offset,-RIVAL.lane*dt,RIVAL.lane*dt);
+    c.speed=c.speed<want?Math.min(want,accelerate(c.speed,accel,dt)):Math.max(want,accelerate(c.speed,c.spin>0?breaking:decel,dt));
+    c.dist+=c.speed*dt;
+  }
+  // posição: 1 + quantos rivais andaram mais que você. Subiu = mensagem (pódio média, 1º grande); caiu = só o número no placar
+  if(state==='race'){
+    const p=1+traffic.filter(c=>c.rival&&c.dist>raceDist).length;
+    if(p<rivPlace&&p<=RIVAL.n){haptic(p===1?'medal':'row');cheer(p===1?'1º lugar!':placeTxt(p)+' lugar',true,p===1?8:p<=3?4:1,false,p===1?'l':p<=3?'m':'s');}
+    if(p!==rivPlace){rivPlace=p;updateTimer();}
+    const left=RIVAL.len-raceDist/segmentLength;
+    if(!rivLastTold&&left<400){rivLastTold=true;cheer('Reta final!',true,3,false,'m');}
+    if(left<=0){rivFinal=rivPlace;
+      const b=RIVAL.bonus[rivFinal-1]||0;if(b){raceCoins+=b;coinsTotal+=b;saveCoins();updateCoinsHud(true);}
+      endRace();}
+  }
+}
+// chegada quadriculada: só aparece quando falta pouco (a pista dá mais de uma volta, então o trecho passa antes)
+function finishOn(s){return mode==='rivais'&&rivFinIdx>=0&&(s.index===rivFinIdx||s.index===(rivFinIdx+1)%segments.length)&&RIVAL.len*segmentLength-raceDist<drawDistance*segmentLength*1.2;}
+function drawFinish(x1,y1,w1,x2,y2,w2,f){
+  const cols=8, rows=2;
+  for(let r=0;r<rows;r++)for(let j=0;j<cols;j++){
+    const a=r/rows, b=(r+1)/rows, ya=lerp(y1,y2,a), yb=lerp(y1,y2,b), xa=lerp(x1,x2,a), xb=lerp(x1,x2,b), wa=lerp(w1,w2,a), wb=lerp(w1,w2,b);
+    const l0=j/cols*2-1, l1=(j+1)/cols*2-1;
+    poly(xa+wa*l0,ya,xa+wa*l1,ya,xb+wb*l1,yb,xb+wb*l0,yb,mix((r+j)%2?[21,22,26]:[243,241,234],COL.haze,f));
+  }
+}
+// rival na tela: o mesmo carro do jogador, na cor dele, com o número na placa e faixa no capô (o trânsito é outro desenho)
+function drawRival(x,y,w,c){
+  if(w<8){ctx.fillStyle=c.pal.Y;ctx.fillRect(x-w/2,y-w*0.42,w,w*0.32);return;}
+  const st=c.spin>0&&!reduceMotion?Math.sin(time*22)*0.9:limit((c.lane-c.offset)*2.5,-0.7,0.7);
+  drawCar({g:ctx,w,cx:x,by:y,steer:st,pal:c.pal,plate:c.plate,vis:{stripe:'st1'}});
+}
 /* ---------- carros, moedas e buracos ---------- */
 // Pista Livre: a cada LIVRE.carEvery segundos entra mais um carro lá na frente (até LIVRE.maxCars), longe dos outros pra não fechar as três faixas
 function livreAddCar(){
@@ -2471,6 +2576,8 @@ function resetLap(){for(const s of segments)for(const o of s.sprites){o.hit=fals
 function explodeCar(c,mine){
   if(!mine){blasts.push(mkBlast({z:c.z,offset:c.offset}));sfx.boom();haptic('boom');}
   c.targeted=false;
+  // rival: roda e perde uns segundos, mas continua na corrida (não some da pista)
+  if(c.rival){c.spin=RIVAL.spin;c.speed*=0.4;c.cd=0;stats.booms++;cheer(stats.booms>1?'Bum! '+stats.booms+' rivais':'Bum!',true,4);return;}
   c.z=increase(c.z,trackLength*(0.4+Math.random()*0.2),trackLength);c.offset=LANES[Math.floor(Math.random()*3)];c.pd=undefined;c.cd=0;
   stats.booms++;cheer(stats.booms>1?'Bum! '+stats.booms+' carros':'Bum!',true,4);
 }
@@ -2490,7 +2597,7 @@ function updateCoinsHud(bump){
   const lv=mode==='livre', nx=medals().find(m=>m.n>(lv?livreKm:raceCoins));
   // sequência de acertos: só o número, a partir do x2
   const sq=document.getElementById('seq');sq.hidden=seqN<2;if(seqN>=2)sq.textContent='x'+seqN;sq.classList.toggle('max',seqN>=5);
-  document.querySelector('.tag.coins').title=nx?nx.label+' em '+nx.n+(lv?' km':' moedas'):'ouro garantido!';
+  document.querySelector('.tag.coins').title=mode==='rivais'?'Medalha pela posição na chegada':nx?nx.label+' em '+nx.n+(lv?' km':' moedas'):'ouro garantido!';
   if(bump){const t=document.querySelector('.tag.coins');t.classList.remove('bump');void t.offsetWidth;t.classList.add('bump');}
 }
 function aiTarget(){
@@ -2902,6 +3009,7 @@ function update(dt){
   const prevPos=position;
   position=increase(position,travelled,trackLength);
   if(position<prevPos)resetLap();
+  if(mode==='rivais'){if(state==='race')raceDist+=travelled;rivalsStep(dt);}
   hitT=Math.max(0,hitT-dt);
   const ctrl=state==='race';
   const slope=(playerSegment.p2.world.y-playerSegment.p1.world.y)/segmentLength;
@@ -2947,7 +3055,7 @@ function update(dt){
     const lineX=playerSegment.line??cdir*LINE_OFF, onLine=Math.abs(playerX-lineX)<(assist()?ASSIST.line:0.25);
     // Assistido, Direção: sem tocar, o carro escorrega devagar pra faixa brilhante
     // (com a troca de faixa assistida ligada não precisa: o carro já fica no centro da faixa)
-    if(assist()&&mode==="direcao"&&!laneAssist()&&!keys.left&&!keys.right)playerX+=(lineX-playerX)*Math.min(1,dt*ASSIST.pull);
+    if(assist()&&dirLike()&&!laneAssist()&&!keys.left&&!keys.right)playerX+=(lineX-playerX)*Math.min(1,dt*ASSIST.pull);
     const good=mode==='velocidade'?inBand:mode==='dupla'?(onLine&&speed<=lim*bandHi()&&slideOut<0.2&&(!playerSegment.fast||speed>=lim*FAST.lo)):onLine;
     if(good&&!curveBroke){goodT+=dt;
       // Direção e Dupla: enquanto a curva está sendo acertada, um toque leve a cada 0,45 s
@@ -2964,7 +3072,7 @@ function update(dt){
   if(ctrl&&slideOut>0.2){skidT-=dt;if(skidT<=0){skidT=0.09;sfx.skid(1);}}
   if(!ctrl){
     steer*=Math.pow(0.0005,dt);
-  }else if((mode==='livre'||mode==='direcao')&&laneAssist()){
+  }else if((mode==='livre'||dirLike())&&laneAssist()){
     // troca de faixa assistida (Pista Livre e Direção): cada toque pula uma faixa (segurar não repete) e o carro fica na faixa sozinho, até na curva
     if(keys.left&&!laneHeldL&&livreLane>0){livreLane--;laneAt=time;sfx.move();}
     if(keys.right&&!laneHeldR&&livreLane<2){livreLane++;laneAt=time;sfx.move();}
@@ -3355,7 +3463,8 @@ const MODES={
   direcao:{label:'Direção',icon:'wheel',keys:'← →  ou  A D para virar'},
   velocidade:{label:'Velocidade',icon:'gauge',keys:'↑ ↓  ou  W S para acelerar e frear'},
   dupla:{label:'Dupla',icon:'duo',keys:'Um vira, o outro acelera'},
-  livre:{label:'Pista Livre',icon:'road',keys:'← →  ou  A D para trocar de faixa'}
+  livre:{label:'Pista Livre',icon:'road',keys:'← →  ou  A D para trocar de faixa'},
+  rivais:{label:'Rivais',icon:'flag',keys:'← →  ou  A D para virar'}
 };
 const SCREENS={
   title:{title:'',items:[{id:'start',label:'Começar',icon:'play',name:'Aperte ↑ ou Espaço',desc:'Bora pra pista!'}]},
@@ -3368,7 +3477,8 @@ const SCREENS={
     {id:'direcao',label:'Direção',icon:'wheel',name:'Direção',desc:'Você vira, o carro acelera.',sub:'Siga a faixa brilhante nas curvas: mais turbo e mais moedas.',keys:['← →','A D']},
     {id:'velocidade',label:'Velocidade',icon:'gauge',name:'Velocidade',desc:'Você acelera, o carro vira.',sub:'Segure o ponteiro no verde. Quanto mais tempo, mais moedas.',keys:['↑ ↓','W S']},
     {id:'dupla',label:'Dupla',icon:'duo',name:'Dupla',desc:'Um vira, o outro acelera.',sub:'Pé no fundo nas retas. Faixa laranja na curva: alivia.',keys:['← → / A D','↑ ↓ / W S']},
-    {id:'livre',label:'Livre',icon:'road',name:'Pista Livre',desc:'Sem relógio: só acelera e desvia.',sub:'Fica cada vez mais rápido. Acaba na 3ª batida.',keys:['← →','A D']}]},
+    {id:'livre',label:'Livre',icon:'road',name:'Pista Livre',desc:'Sem relógio: só acelera e desvia.',sub:'Fica cada vez mais rápido. Acaba na 3ª batida.',keys:['← →','A D']},
+    {id:'rivais',label:'Rivais',icon:'flag',name:'Rivais',desc:'5 rivais. Chegue na frente.',sub:'Você só vira. 1º ouro, 2º prata, 3º bronze.',keys:['← →','A D']}]},
   garage:{title:'Garagem',back:'main',items:[
     {id:'cars',label:'Carros',icon:'car',name:'Carros',desc:'Escolha seu carro.',sub:'Os misteriosos saem com medalhas.'},
     {id:'shop',label:'Oficina',icon:'wrench',name:'Oficina',desc:'Melhore o carro com moedas.',sub:'Cada carro evolui separado.'},
@@ -3564,7 +3674,7 @@ function layout(){
   // botão de confirmar no centro (o próprio botão da roda continua funcionando)
   // Pista Livre e Direção: liga e desliga a troca de faixa assistida. É um toggle só pros dois modos; vem ligado no Assistido
   // e desligado no Padrão, e o jogo lembra a escolha de cada dificuldade (laneKey)
-  if(screen==='modes'&&(it.id==='livre'||it.id==='direcao')){const on=laneAssist();
+  if(screen==='modes'&&(it.id==='livre'||it.id==='direcao'||it.id==='rivais')){const on=laneAssist();
     coreEl.insertAdjacentHTML('beforeend','<button type="button" class="tog" aria-pressed="'+on+'"><span class="sw"></span>Troca de faixa assistida<small>'+(on?'Um toque muda de faixa':'Segure pra virar')+'</small></button>');}
   if(screen!=='title'&&!it.soon&&!it.opts)coreEl.insertAdjacentHTML('beforeend','<button type="button" class="ok">'+(it.id==='resume'?'Continuar':it.ok||({modes:'Correr',cars:'Escolher',shop:'Comprar'}[screen]||'Entrar'))+'</button>');
   // Voltar logo abaixo (só contorno, hierarquia menor): no tablet não tem Esc nem seta pra voltar
@@ -3689,13 +3799,13 @@ function startRace(m){
   hudEl.classList.remove('racing');mode=m;position=0;speed=0;playerX=0;steer=0;hitT=0;raceCoins=0;pitch=0;applyCar();
   // pista nova a cada corrida (formato sorteado); o cenário é refeito em cima dela
   buildRandomTrack(Math.floor(Math.random()*1e9));buildScenery();
-  placeObjects(Math.floor(Math.random()*1e9));resetLap();initTraffic();if(m==='velocidade'){const keep=traffic.filter((c,i)=>i%2===0);traffic.length=0;traffic.push(...keep);}for(const k in told)delete told[k];updateCoinsHud(false);
+  placeObjects(Math.floor(Math.random()*1e9));resetLap();if(m==='rivais')initRivals();else{initTraffic();rivFinIdx=-1;}if(m==='velocidade'){const keep=traffic.filter((c,i)=>i%2===0);traffic.length=0;traffic.push(...keep);}for(const k in told)delete told[k];updateCoinsHud(false);
   Object.assign(stats,{hits:0,pass:0,dodge:0,top:0,clean:0,cleanT:0,nextClean:15,maxCheer:false,rows:{},ring:{},items:0,perfect:0,booms:0,gates:0,mult:1,bestSeq:0});seqN=0;
   boostT=0;slideOut=0;slideTold=false;yaw=0;yawV=0;aiLane=0;aiHold=0;aiVX=0;dirSkill=0.55;dirStreak=0;duoLim=0;duoHigh=false;duoSkill=0.55;duoStreak=0;duoTurbo=0;duoArcA=0;duoNextLim=0;duoEntry=false;balOn=false;balBroken=false;balHeld=0;balSeg=0;balOut=0;balPush=0;balLim=0;balCool=0;balV=0;balAct=false;balHigh=false;balGrace=0;balMult=1;curveBroke=false;curveT=0;goodT=0;curveDir=0;curveShow=0;wasGood=false;curveAge=0;
   magT=0;bombT=0;shield=false;shieldT=0;rollT=0;rollOutT=0;raceN++;tipQ.length=0;cheerUntil=-9;tipGapAt=0;booms.length=0;bombsFly.length=0;mines.length=0;blasts.length=0;bombLeft=0;bombGap=0;for(const c of traffic)c.targeted=false;
   lastSeg=-1;endShown=false;rowStreak=0;
   livreKm=0;livreNextCar=LIVRE.carEvery*(assist()?ASSIST.carEvery:1);livreLives=livreMax();livreLane=1;laneAt=-9;laneHeldL=laneHeldR=true;livreShown='';
-  state='countdown';countT=3;raceT=m==='livre'?0:RACE_SECONDS;shownSec=-1;updateTimer();
+  state='countdown';countT=3;raceT=(m==='livre'||m==='rivais')?0:RACE_SECONDS;shownSec=-1;updateTimer();
   document.getElementById('end').hidden=true;document.getElementById('pause').hidden=true;pausedFrom=null;suspended=null;
   const md=MODES[m];
   document.getElementById('hudMode').textContent='Modo '+md.label;
@@ -3728,7 +3838,7 @@ window.addEventListener('keydown',e=>{
     else if(k==='right')move(1);
     else if(!e.repeat&&(k==='up'||e.code==='Space'||e.code==='Enter'))confirm();
     else if(!e.repeat&&(k==='down'||e.code==='Escape'||e.code==='Backspace'))back();
-    else if(!e.repeat&&e.code==='KeyT'&&screen==='modes'&&SCREENS.modes.items[sel].id==='livre')toggleAssist();
+    else if(!e.repeat&&e.code==='KeyT'&&screen==='modes'&&['livre','direcao','rivais'].includes(SCREENS.modes.items[sel].id))toggleAssist();
     return;
   }
   if(!document.getElementById('end').hidden){
